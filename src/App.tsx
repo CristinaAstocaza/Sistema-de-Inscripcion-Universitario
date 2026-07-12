@@ -142,6 +142,10 @@ const initialForm: FormData = {
   pagoValidado: false,
 }
 
+// Bypass temporal de desarrollo: entra al panel admin sin login.
+const DEV_ADMIN_BYPASS = true
+//eliminar luego
+
 function App() {
   const [step, setStep] = useState<'registro' | 'ficha' | 'success'>('registro')
   const [isAdmin, setIsAdmin] = useState(false)
@@ -171,6 +175,12 @@ function App() {
   const paymentValidated = paymentTotal >= montoRequerido
 
   useEffect(() => {
+    if (DEV_ADMIN_BYPASS) {
+      saveToken('dev-admin-token')
+      setIsAdmin(true)
+      return
+    }
+
     const params = new URLSearchParams(window.location.search)
     if (params.get('admin') === 'true') {
       setShowLoginModal(true)
