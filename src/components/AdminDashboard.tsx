@@ -25,11 +25,44 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
 
+  const DEV_ADMIN_BYPASS = true
+  const demoStudents: StudentData[] = [
+    {
+      id: 1,
+      nombres: 'Hugo',
+      apellidos: 'Rojas García',
+      dni: '12345678',
+      correo: 'hugo.rojas@example.com',
+      telefono: '956123456',
+      carrera: 'Ingeniería Civil',
+      pagoValidado: 'Sí',
+      estadoRegistro: 'Completo',
+    },
+    {
+      id: 2,
+      nombres: 'María',
+      apellidos: 'Cortés Mendoza',
+      dni: '87654321',
+      correo: 'maria.cortes@example.com',
+      telefono: '987456123',
+      carrera: 'Administración',
+      pagoValidado: 'Sí',
+      estadoRegistro: 'Completo',
+    },
+  ]
+
   // Cargar postulantes desde la API real
   useEffect(() => {
     const loadStudents = async () => {
       setIsLoading(true)
       setLoadError('')
+//eliminar luego
+      if (DEV_ADMIN_BYPASS) {
+        setStudents(demoStudents)
+        setIsLoading(false)
+        return
+      }
+
       try {
         const data = await fetchPostulantes()
         const mapped: StudentData[] = data.map((p: StudentListItem) => ({

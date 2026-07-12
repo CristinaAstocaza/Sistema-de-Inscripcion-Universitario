@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { X, Download, Eye } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { X, Download, Eye, Send, Paperclip } from 'lucide-react'
 import type { FormData } from '../App'
 
 interface StudentDetailModalProps {
@@ -10,6 +10,18 @@ interface StudentDetailModalProps {
 
 export default function StudentDetailModal({ visible, student, onClose }: StudentDetailModalProps) {
   const [activeTab, setActiveTab] = useState<'personal' | 'documentos'>('personal')
+  const [showObservationForm, setShowObservationForm] = useState(false)
+  const [senderEmail, setSenderEmail] = useState('administracion@unica.edu.pe')
+  const [recipientEmail, setRecipientEmail] = useState(student?.correo || '')
+  const [selectedObservationDocs, setSelectedObservationDocs] = useState<string[]>([])
+  const [observationComment, setObservationComment] = useState('')
+  const [observationMessage, setObservationMessage] = useState('')
+
+  useEffect(() => {
+    if (student?.correo) {
+      setRecipientEmail(student.correo)
+    }
+  }, [student])
 
   if (!visible || !student) return null
 
@@ -32,6 +44,37 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
         </div>
       </div>
     )
+  }
+
+  const toggleObservationDoc = (docName: string) => {
+    setSelectedObservationDocs((current) =>
+      current.includes(docName)
+        ? current.filter((item) => item !== docName)
+        : [...current, docName]
+    )
+  }
+
+  const handleObservationSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+
+    if (!recipientEmail.trim() || !observationComment.trim() || selectedObservationDocs.length === 0) {
+      setObservationMessage('Completa el correo del destinatario, selecciona al menos un documento y escribe una observación.')
+      return
+    }
+
+    const subject = encodeURIComponent(`Observación de documentos - ${student.nombres} ${student.apellidoPaterno}`)
+    const body = encodeURIComponent(
+      `Correo remitente: ${senderEmail}\n` +
+      `Correo destinatario: ${recipientEmail}\n` +
+      `Documentos en observación: ${selectedObservationDocs.join(', ')}\n\n` +
+      `Comentario:\n${observationComment}`
+    )
+
+    window.location.href = `mailto:${recipientEmail}?subject=${subject}&body=${body}`
+    setObservationMessage('Se abrió el cliente de correo para enviar la observación.')
+    setShowObservationForm(false)
+    setSelectedObservationDocs([])
+    setObservationComment('')
   }
 
   return (
@@ -222,7 +265,85 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
 
           {activeTab === 'documentos' && (
             <div className="space-y-4">
-              <h3 className="text-lg font-semibold text-slate-900 mb-6">Documentos Requisitos Obligatorios</h3>
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <h3 className="text-lg font-semibold text-slate-900 mb-0">Documentos Requisitos Obligatorios</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowObservationForm((current) => !current)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 transition"
+                >
+                  <Paperclip size={16} />
+                  Registrar observación
+                </button>
+              </div>
+
+              {showObservationForm && (
+                <form onSubmit={handleObservationSubmit} className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Correo remitente</label>
+                      <input
+                        type="email"
+                        value={senderEmail}
+                        onChange={(e) => setSenderEmail(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Correo destinatario</label>
+                      <input
+                        type="email"
+                        value={recipientEmail}
+                        onChange={(e) => setRecipientEmail(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Documentos en observación</label>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      {documentos.map((doc) => (
+                        <label key={doc.name} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={selectedObservationDocs.includes(doc.name)}
+                            onChange={() => toggleObservationDoc(doc.name)}
+                          />
+                          <span>{doc.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Comentario</label>
+                    <textarea
+                      rows={4}
+                      value={observationComment}
+                      onChange={(e) => setObservationComment(e.target.value)}
+                      placeholder="Ejemplo: El archivo del DNI no cumple con la resolución, falta la firma o el documento está borroso."
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition"
+                    >
+                      <Send size={16} />
+                      Enviar observación
+                    </button>
+
+                    {observationMessage && (
+                      <p className="text-sm text-amber-800">{observationMessage}</p>
+                    )}
+                  </div>
+                </form>
+              )}
+
               <div className="space-y-3">
                 {documentos.map((doc, idx) => (
                   <div
