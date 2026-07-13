@@ -25,46 +25,36 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
 
-  const DEV_ADMIN_BYPASS = true
-  const demoStudents: StudentData[] = [
-    {
-      id: 1,
-      nombres: 'Hugo',
-      apellidos: 'Rojas García',
-      dni: '12345678',
-      correo: 'hugo.rojas@example.com',
-      telefono: '956123456',
-      carrera: 'Ingeniería Civil',
-      pagoValidado: 'Sí',
-      estadoRegistro: 'Completo',
-    },
-    {
-      id: 2,
-      nombres: 'María',
-      apellidos: 'Cortés Mendoza',
-      dni: '87654321',
-      correo: 'maria.cortes@example.com',
-      telefono: '987456123',
-      carrera: 'Administración',
-      pagoValidado: 'Sí',
-      estadoRegistro: 'Completo',
-    },
-  ]
+  const loadStudents = async () => {
+    setIsLoading(true)
+    setLoadError('')
+    try {
+      const data = await fetchPostulantes()
+      const mapped: StudentData[] = data.map((p: StudentListItem) => ({
+        id: p.id,
+        nombres: p.nombres,
+        apellidos: `${p.apellido_paterno}${p.apellido_materno ? ' ' + p.apellido_materno : ''}`,
+        dni: p.nro_documento,
+        correo: p.correo || '',
+        telefono: p.telefono1 || '',
+        carrera: p.escuela_profesional || 'No definida',
+        pagoValidado: p.pago_validado ? 'Sí' : 'No',
+        estadoRegistro: p.estado_registro,
+      }))
+      setStudents(mapped)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al cargar postulantes'
+      setLoadError(msg)
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
-  // Cargar postulantes desde la API real
   useEffect(() => {
-    const loadStudents = async () => {
-      setIsLoading(true)
-      setLoadError('')
-//eliminar luego
-      if (DEV_ADMIN_BYPASS) {
-        setStudents(demoStudents)
-        setIsLoading(false)
-        return
-      }
-
-      try {
-        const data = await fetchPostulantes()
+    loadStudents()
+    const intervalId = setInterval(() => {
+      // Background polling silencioso
+      fetchPostulantes().then(data => {
         const mapped: StudentData[] = data.map((p: StudentListItem) => ({
           id: p.id,
           nombres: p.nombres,
@@ -77,200 +67,84 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
           estadoRegistro: p.estado_registro,
         }))
         setStudents(mapped)
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Error al cargar postulantes'
-        setLoadError(msg)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-    loadStudents()
+      }).catch(console.error)
+    }, 10000) // Polling cada 10s
+    return () => clearInterval(intervalId)
   }, [])
-
-
-  // Datos completos por estudiante (FormData)
-  const _studentsCompleteData: Record<number, StudentWithDetails> = {
-    1: {
-      id: 1,
-      nombres: 'Hugo',
-      foto: '',
-      apellidoPaterno: 'Rojas',
-      apellidoMaterno: 'García',
-      tipoDocumento: 'DNI',
-      nroDocumento: '12345678',
-      fechaNacimiento: '1995-03-15',
-      sexo: 'Masculino',
-      procedencia: 'Perú',
-      paisNacimiento: 'Perú',
-      departamentoNacimiento: 'Ica',
-      provinciaNacimiento: 'Ica',
-      distritoNacimiento: 'Ica',
-      departamentoDomicilio: 'Ica',
-      provinciaDomicilio: 'Ica',
-      distritoDomicilio: 'Ica',
-      direccion: 'Calle Las Palmeras 187, Urb. San José',
-      correo: 'hugo.rojas@example.com',
-      telefono1: '956123456',
-      telefono2: '957654321',
-      trabaja: true,
-      ocupacion: 'Ingeniero',
-      condicionLaboral: 'Independiente',
-      institucionEmpresa: 'Consultora XYZ',
-      familiarTipo: 'Padre',
-      familiarNombre: 'Juan Rojas',
-      familiarRelacion: 'Padre',
-      familiarOcupacion: 'Contador',
-      familiarCentro: 'Empresa ABC',
-      familiarTelefono: '956123456',
-      familiarCorreo: 'juan.rojas@example.com',
-      numeroHijos: '0',
-      tipoEducacion: 'Privado',
-      estudiosConcluidos: 'Sí',
-      departamentoEstudio: 'Ica',
-      provinciaEstudio: 'Ica',
-      institucionEducativa: 'Colegio San Luis Gonzaga',
-      periodoInicio: '2013',
-      periodoFin: '2018',
-      discapacidad: 'Ninguna',
-      discapacidadDetalle: '',
-      preparacionUniversitaria: 'Academia particular',
-      medioDifusion: 'Internet',
-      areaAcademica: 'Ingeniería',
-      escuelaProfesional: 'Ingeniería Civil',
-      programaAcademico: 'Programa Regular',
-      docIdentidad: 'DNI_12345678.pdf',
-      certificadoEstudios: 'certificado_estudios.pdf',
-      compromisoEstudios: '',
-      declaracionAntecedentes: 'declaracion_antecedentes.pdf',
-      declaracionVeracidad: 'declaracion_veracidad.pdf',
-      aceptaTerminos: true,
-      sexo: 'Femenino',
-      procedencia: 'Perú',
-      paisNacimiento: 'Perú',
-      departamentoNacimiento: 'Lima',
-      provinciaNacimiento: 'Lima',
-      distritoNacimiento: 'Surco',
-      departamentoDomicilio: 'Ica',
-      provinciaDomicilio: 'Ica',
-      distritoDomicilio: 'Ica',
-      direccion: 'Av. Ejercito 456',
-      correo: 'maria.cortes@example.com',
-      telefono1: '987456123',
-      telefono2: '',
-      trabaja: false,
-      ocupacion: '',
-      condicionLaboral: '',
-      institucionEmpresa: '',
-      familiarTipo: 'Madre',
-      familiarNombre: 'Rosa Mendoza',
-      familiarRelacion: 'Madre',
-      familiarOcupacion: 'Docente',
-      familiarCentro: 'IE Estatal',
-      familiarTelefono: '987456123',
-      familiarCorreo: 'rosa.mendoza@example.com',
-      numeroHijos: '1',
-      tipoEducacion: 'Público',
-      estudiosConcluidos: 'Sí',
-      departamentoEstudio: 'Lima',
-      provinciaEstudio: 'Lima',
-      institucionEducativa: 'IE República Argentina',
-      periodoInicio: '2012',
-      periodoFin: '2017',
-      discapacidad: 'Ninguna',
-      discapacidadDetalle: '',
-      preparacionUniversitaria: 'CEPU-UNICA',
-      medioDifusion: 'Redes Sociales',
-      areaAcademica: 'Administración',
-      escuelaProfesional: 'Administración',
-      programaAcademico: 'Programa Regular',
-      docIdentidad: 'DNI_87654321.pdf',
-      certificadoEstudios: 'certificado_estudios.pdf',
-      compromisoEstudios: '',
-      declaracionAntecedentes: 'declaracion_antecedentes.pdf',
-      declaracionVeracidad: 'declaracion_veracidad.pdf',
-      aceptaTerminos: true,
-      proceso: '2026-1 – PROCESO DE ADMISIÓN 2026-1 ORDINARIO',
-      modalidad: 'ADMISIÓN ORDINARIA',
-      estadoCivil: 'Soltera',
-      educacionExtranjeroEsp: '',
-      medioDifusionEspecifico: '',
-      pagoValidado: 'Sí',
-      estadoRegistro: 'Completo'
-    },
-  }
 
   const handleEdit = async (student: StudentData) => {
     try {
-      const data = await fetchPostulanteDetalle(student.id)
-      // Mapear los campos de la API al formato que espera StudentDetailModal
-      const mapped = data as unknown as StudentWithDetails
-      setSelectedStudent(mapped)
-      setShowDetailModal(true)
-    } catch {
-      // Si falla, mostramos los datos básicos de la tabla
-      const fallback: StudentWithDetails = {
-        id: student.id,
-        nombres: student.nombres,
-        apellidoPaterno: student.apellidos.split(' ')[0] || '',
-        apellidoMaterno: student.apellidos.split(' ').slice(1).join(' ') || '',
-        tipoDocumento: 'DNI',
-        nroDocumento: student.dni,
-        fechaNacimiento: '',
-        sexo: 'No especifica',
-        procedencia: 'Perú',
-        paisNacimiento: 'Perú',
-        departamentoNacimiento: '',
-        provinciaNacimiento: '',
-        distritoNacimiento: '',
-        departamentoDomicilio: '',
-        provinciaDomicilio: '',
-        distritoDomicilio: '',
-        direccion: '',
-        correo: student.correo,
-        telefono1: student.telefono,
-        telefono2: '',
-        trabaja: false,
-        ocupacion: '',
-        condicionLaboral: '',
-        institucionEmpresa: '',
-        familiarTipo: 'Ninguno',
-        familiarNombre: '',
-        familiarRelacion: '',
-        familiarOcupacion: '',
-        familiarCentro: '',
-        familiarTelefono: '',
-        familiarCorreo: '',
-        numeroHijos: '0',
-        tipoEducacion: 'Público',
-        estudiosConcluidos: 'Sí',
-        departamentoEstudio: '',
-        provinciaEstudio: '',
-        institucionEducativa: '',
-        periodoInicio: '',
-        periodoFin: '',
-        discapacidad: 'Ninguna',
-        discapacidadDetalle: '',
-        preparacionUniversitaria: '',
-        medioDifusion: 'Internet',
-        areaAcademica: '',
-        escuelaProfesional: student.carrera,
-        programaAcademico: '',
+      const p = await fetchPostulanteDetalle(student.id)
+      
+      const mapped: StudentWithDetails = {
+        id: p.id,
+        nombres: p.nombres,
+        apellidoPaterno: p.apellido_paterno,
+        apellidoMaterno: p.apellido_materno || '',
+        tipoDocumento: p.tipo_documento,
+        nroDocumento: p.nro_documento,
+        fechaNacimiento: p.fecha_nacimiento || '',
+        sexo: p.sexo || 'No especifica',
+        procedencia: p.procedencia || 'Perú',
+        paisNacimiento: p.pais_nacimiento || 'Perú',
+        departamentoNacimiento: p.departamento_nacimiento || '',
+        provinciaNacimiento: p.provincia_nacimiento || '',
+        distritoNacimiento: p.distrito_nacimiento || '',
+        departamentoDomicilio: p.departamento_domicilio || '',
+        provinciaDomicilio: p.provincia_domicilio || '',
+        distritoDomicilio: p.distrito_domicilio || '',
+        direccion: p.direccion || '',
+        correo: p.correo || '',
+        telefono1: p.telefono1 || '',
+        telefono2: p.telefono2 || '',
+        trabaja: p.trabaja,
+        ocupacion: p.ocupacion || '',
+        condicionLaboral: p.condicion_laboral || '',
+        institucionEmpresa: p.institucion_empresa || '',
+        numeroHijos: p.numero_hijos || '0',
+        tipoEducacion: p.tipo_educacion || 'Público',
+        estudiosConcluidos: p.estudios_concluidos || 'Sí',
+        departamentoEstudio: p.departamento_estudio || '',
+        provinciaEstudio: p.provincia_estudio || '',
+        institucionEducativa: p.institucion_educativa || '',
+        periodoInicio: p.periodo_inicio || '',
+        periodoFin: p.periodo_fin || '',
+        discapacidad: p.discapacidad || 'Ninguna',
+        discapacidadDetalle: p.discapacidad_detalle || '',
+        preparacionUniversitaria: p.preparacion_universitaria || '',
+        medioDifusion: p.medio_difusion || 'Internet',
+        areaAcademica: p.area_academica || '',
+        escuelaProfesional: p.escuela_profesional || 'No definida',
+        programaAcademico: p.programa_academico || '',
         docIdentidad: '',
         certificadoEstudios: '',
         compromisoEstudios: '',
         declaracionAntecedentes: '',
         declaracionVeracidad: '',
-        aceptaTerminos: false,
-        proceso: '2026-1 – PROCESO DE ADMISIÓN 2026-1 ORDINARIO',
-        modalidad: 'ADMISIÓN ORDINARIA',
-        estadoCivil: 'Soltero',
-        educacionExtranjeroEsp: '',
-        medioDifusionEspecifico: '',
-        pagoValidado: student.pagoValidado,
-        estadoRegistro: student.estadoRegistro,
-      }
-      setSelectedStudent(fallback)
+        aceptaTerminos: p.acepta_terminos,
+        proceso: p.proceso || '2026-1 – PROCESO DE ADMISIÓN 2026-1 ORDINARIO',
+        modalidad: p.modalidad || 'ADMISIÓN ORDINARIA',
+        estadoCivil: p.estado_civil || 'Soltero',
+        educacionExtranjeroEsp: p.educacion_extranjero_esp || '',
+        medioDifusionEspecifico: p.medio_difusion_especifico || '',
+        pagoValidado: p.pago_validado ? 'Sí' : 'No',
+        estadoRegistro: p.estado_registro,
+        // Familiares
+        familiarTipo: p.familiares?.[0]?.tipo_familiar || 'Ninguno',
+        familiarNombre: p.familiares?.[0]?.nombre || '',
+        familiarRelacion: p.familiares?.[0]?.relacion || '',
+        familiarOcupacion: p.familiares?.[0]?.ocupacion || '',
+        familiarCentro: p.familiares?.[0]?.centro_laboral || '',
+        familiarTelefono: p.familiares?.[0]?.telefono || '',
+        familiarCorreo: p.familiares?.[0]?.correo || '',
+        // Extras directos para renderizar documentos reales
+        documentosBackend: p.documentos || []
+      } as any // Forzamos un poco el tipo por los documentos añadidos
+      setSelectedStudent(mapped)
       setShowDetailModal(true)
+    } catch (err: unknown) {
+      alert('Error al obtener el detalle del postulante desde el backend.')
+      console.error(err)
     }
   }
 

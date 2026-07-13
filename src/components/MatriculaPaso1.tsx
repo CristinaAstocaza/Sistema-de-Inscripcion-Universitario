@@ -12,7 +12,7 @@ interface MatriculaPaso1Props {
 
 // CONSTANTE PARA LA RED LOCAL
 // Puedes editarla aquí o agregar VITE_LOCAL_IP en un archivo .env en el frontend
-const LOCAL_IP = import.meta.env.VITE_LOCAL_IP || '192.168.18.234';
+const LOCAL_IP = import.meta.env.VITE_LOCAL_IP || '10.70.74.122';
 
 export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose }: MatriculaPaso1Props) {
   const [dni, setDni] = useState(dniInicial || '');
@@ -55,7 +55,7 @@ export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose 
       detenerPolling();
       
       const checkStatus = async () => {
-        const apiUrl = import.meta.env.VITE_API_URL || 'http://192.168.18.234:8000';
+        const apiUrl = import.meta.env.VITE_API_URL || 'http://10.70.74.122:8000';
         try {
           const res = await fetch(`${apiUrl}/api/verificacion/estado/${sesionId}`);
           if (res.ok) {
@@ -87,7 +87,7 @@ export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose 
   const iniciarProceso = async () => {
     setLoading(true);
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://192.168.18.234:8000';
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://10.70.74.122:8000';
       const res = await fetch(`${apiUrl}/api/verificacion/iniciar`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -106,7 +106,7 @@ export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose 
 
   if (!isOpen) return null;
 
-  const urlMovil = `http://192.168.18.234:8000/api/verificacion/interfaz-movil?sesion=${sesionId}&dni=${dni}`;
+  const urlMovil = `http://${LOCAL_IP}:8000/api/verificacion/interfaz-movil?sesion=${sesionId}&dni=${dni}`;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
@@ -169,7 +169,6 @@ export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose 
               <div className="flex justify-center my-8">
                 <div className="p-4 bg-white border-2 border-indigo-100 rounded-2xl shadow-sm inline-block flex flex-col items-center max-w-sm">
                   <QRCodeSVG value={urlMovil} size={200} level="H" />
-                  <p className="mt-4 text-xs font-mono text-gray-500 break-all text-center">{urlMovil}</p>
                 </div>
               </div>
 

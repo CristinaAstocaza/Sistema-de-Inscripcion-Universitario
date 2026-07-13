@@ -10,7 +10,7 @@ import LoginModal from './components/LoginModal'
 import CarnetPDF from './components/CarnetPDF'
 import MatriculaPaso1 from './components/MatriculaPaso1'
 import FormularioDatosPaso2 from './components/FormularioDatosPaso2'
-import { loginAdmin, registrarPostulante, saveToken, removeToken, type PostulanteRegistroPayload } from './api'
+import { loginAdmin, registrarPostulante, subirDocumento, saveToken, removeToken, type PostulanteRegistroPayload } from './api'
 import logoUnica from './assets/logo-unica.png'
 
 export type FormData = {
@@ -92,12 +92,12 @@ const initialForm: FormData = {
   tipoDocumento: 'DNI',
   nroDocumento: '',
   fechaNacimiento: '',
-  sexo: 'No especifica',
+  sexo: '',
   estadoCivil: 'Soltero',
   numeroHijos: '0',
   foto: '',
   procedencia: '',
-  paisNacimiento: '',
+  paisNacimiento: 'Perú',
   departamentoNacimiento: '',
   provinciaNacimiento: '',
   distritoNacimiento: '',
@@ -124,8 +124,8 @@ const initialForm: FormData = {
   departamentoEstudio: '',
   provinciaEstudio: '',
   institucionEducativa: '',
-  periodoInicio: '2020',
-  periodoFin: '2024',
+  periodoInicio: '2015',
+  periodoFin: '2020',
   discapacidad: 'Ninguna',
   discapacidadDetalle: '',
   preparacionUniversitaria: '',
@@ -145,6 +145,7 @@ const initialForm: FormData = {
   proceso: '2026-2- PROCESO DE ADMISION 2026-1 ORDINARIO, VICTIMAS DE TERRORISMO',
   modalidad: 'ORDINARIO, VICTIMAS DE TERRORISMO',
   pagoValidado: false,
+  isBiometricVerified: false,
 }
 
 import ValidacionMovil from './components/ValidacionMovil'
@@ -203,7 +204,7 @@ function App() {
   }, [selectedColegio]);
 
   const paymentTotal = useMemo(() => payments.reduce((sum, item) => sum + Number(item.monto || 0), 0), [payments])
-  const paymentValidated = paymentTotal >= montoRequerido
+  const paymentValidated = form.pagoValidado
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -272,7 +273,7 @@ function App() {
     }
   }
 
-  const finishRegistration = async () => {
+  const finishRegistration = async (files: Record<string, File>) => {
     if (!form.aceptaTerminos || !paymentValidated) {
       toast.error('Debe aceptar los términos y validar el pago para continuar.', { position: 'top-center' })
       return
@@ -345,6 +346,25 @@ function App() {
       }
       const created = await registrarPostulante(payload)
       setRegisteredPostulanteId(created.id)
+
+      // Subir los documentos
+      if (files) {
+        toast.loading('Subiendo documentos...', { id: 'upload-docs' })
+        const docTypes = ['DNI', 'declaracion_veracidad', 'certificado_estudios', 'declaracion_antecedentes', 'compromiso_estudios', 'foto_fotocheck']
+        
+        for (const type of docTypes) {
+          if (files[type]) {
+            try {
+              await subirDocumento(created.id, type, files[type])
+            } catch (err) {
+              console.error(`Error subiendo ${type}:`, err)
+              toast.error(`Hubo un error subiendo el documento: ${type}`, { id: 'upload-docs' })
+            }
+          }
+        }
+        toast.success('¡Documentos subidos con éxito!', { id: 'upload-docs' })
+      }
+
       setStep('success')
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'Error al registrar la inscripción'
@@ -542,15 +562,6 @@ function App() {
         </div>
       </div>
 
-      {/* Botón flotante para probar PDF sin llenar datos */}
-      {step !== 'success' && (
-        <button
-          onClick={generatePDF}
-          className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white shadow-xl hover:bg-slate-800 transition"
-        >
-          📄 Probar PDF
-        </button>
-      )}
     </>
   )
 }

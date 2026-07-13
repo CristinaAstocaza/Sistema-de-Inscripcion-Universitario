@@ -1,9 +1,21 @@
 import os
 import uuid
-import aiofiles
+import cloudinary
+import cloudinary.uploader
 from pathlib import Path
 from fastapi import UploadFile, HTTPException, status
+import io
+from PIL import Image
 from app.config import settings
+from app.models.postulante import Postulante
+
+# Configuración de Cloudinary extraída del entorno
+cloudinary.config(
+    cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME", ""),
+    api_key=os.getenv("CLOUDINARY_API_KEY", ""),
+    api_secret=os.getenv("CLOUDINARY_API_SECRET", ""),
+    secure=True
+)
 
 # Tipos MIME permitidos
 ALLOWED_CONTENT_TYPES = {
@@ -15,35 +27,24 @@ ALLOWED_CONTENT_TYPES = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
 
-MAX_FILE_SIZE_MB = 10
+MAX_FILE_SIZE_MB = 50
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
-
-
-def ensure_uploads_dir(subdir: str = "") -> Path:
-    """Crea el directorio de uploads si no existe."""
-    base = Path(settings.uploads_dir)
-    target = base / subdir if subdir else base
-    target.mkdir(parents=True, exist_ok=True)
-    return target
-
 
 async def save_upload_file(
     file: UploadFile,
-    postulante_id: int,
+    postulante_nro_documento: str,
     tipo_documento: str,
 ) -> tuple[str, str]:
     """
-    Guarda un archivo subido al servidor.
-    Retorna (nombre_archivo_guardado, ruta_relativa).
+    Guarda un archivo subido a Cloudinary de forma asíncrona.
+    Retorna (nombre_original_limpio, url_segura_cloudinary).
     """
-    # Validar tipo de contenido
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Tipo de archivo no permitido: {file.content_type}. Use PDF, JPG o PNG.",
         )
 
-    # Leer contenido y validar tamaño
     content = await file.read()
     if len(content) > MAX_FILE_SIZE_BYTES:
         raise HTTPException(
@@ -51,21 +52,60 @@ async def save_upload_file(
             detail=f"El archivo excede el límite de {MAX_FILE_SIZE_MB}MB.",
         )
 
-    # Generar nombre único para evitar colisiones
     extension = Path(file.filename).suffix.lower()
-    unique_name = f"{postulante_id}_{tipo_documento}_{uuid.uuid4().hex[:8]}{extension}"
+    unique_name = f"{tipo_documento}_{uuid.uuid4().hex[:8]}"
 
-    # Directorio por postulante
-    subdir = f"postulante_{postulante_id}"
-    target_dir = ensure_uploads_dir(subdir)
-    file_path = target_dir / unique_name
+    # Determinar resource_type para Cloudinary (usamos 'image' para PDFs para permitir preview)
+    resource_type = "image" if file.content_type == "application/pdf" else "auto"
 
-    # Escribir archivo de forma asíncrona
-    async with aiofiles.open(file_path, "wb") as f:
-        await f.write(content)
+    # Compresión de imágenes
+    if file.content_type.startswith("image/"):
+        try:
+            img = Image.open(io.BytesIO(content))
+            # Convertir a RGB si es PNG con transparencia para guardar como JPEG o para asegurar compatibilidad
+            if img.mode in ("RGBA", "P"):
+                img = img.convert("RGB")
+            
+            output = io.BytesIO()
+            # Guardamos optimizando y reduciendo calidad para que baje considerablemente de los 21MB
+            img.save(output, format="JPEG", quality=75, optimize=True)
+            content = output.getvalue()
+            # Actualizamos resource_type a image
+            resource_type = "image"
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error al comprimir la imagen: {str(e)}"
+            )
 
-    ruta_relativa = f"{subdir}/{unique_name}"
-    return unique_name, ruta_relativa
+    try:
+        # Usamos asyncio.to_thread si queremos evitar bloquear, pero para simplicidad 
+        # y compatibilidad directa en un awaitable delegamos al pool de hilos:
+        import asyncio
+        loop = asyncio.get_running_loop()
+        
+        print(f"=== REVISIÓN DE RUTA CLOUDINARY ===")
+        print(f"Subiendo archivo a la carpeta: matriculas_biometria/{postulante_nro_documento}/")
+        
+        def upload_to_cloudinary():
+            return cloudinary.uploader.upload(
+                content,
+                folder=f"matriculas_biometria/{postulante_nro_documento}",
+                public_id=unique_name,
+                resource_type=resource_type,
+                overwrite=True
+            )
+            
+        result = await loop.run_in_executor(None, upload_to_cloudinary)
+        url_segura = result.get("secure_url")
+        nombre_original = file.filename
+        return nombre_original, url_segura
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error al subir a Cloudinary: {str(e)}"
+        )
 
 
 def get_file_path(ruta_relativa: str) -> Path:

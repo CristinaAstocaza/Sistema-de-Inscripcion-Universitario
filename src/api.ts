@@ -3,7 +3,7 @@
  * Maneja autenticación JWT automáticamente.
  */
 
-const BASE_URL = 'http://localhost:8000'
+const BASE_URL = 'http://10.70.74.122:8000'
 
 const TOKEN_KEY = 'unica_admin_token'
 
@@ -239,4 +239,27 @@ export async function subirDocumento(
   }
 
   return response.json()
+}
+
+
+export async function descargarDocumentoAdmin(documentoId: number): Promise<string> {
+  const token = getToken()
+  const headers: Record<string, string> = {}
+  if (token) headers['Authorization'] = `Bearer ${token}`
+
+  const response = await fetch(`${BASE_URL}/documentos/${documentoId}`, {
+    method: 'GET',
+    headers,
+  })
+
+  if (!response.ok) {
+    throw new Error('Error al descargar documento')
+  }
+
+  const blob = await response.blob()
+  return URL.createObjectURL(blob)
+}
+
+export async function cambiarEstadoPostulante(id: number, estado: string): Promise<PostulanteResponse> {
+  return request<PostulanteResponse>(`/admin/postulantes/${id}/estado?estado=${estado}`, { method: 'PATCH' }, true);
 }

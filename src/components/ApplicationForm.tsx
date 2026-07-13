@@ -12,7 +12,7 @@ interface ApplicationFormProps {
   edad: string
   onChange: (key: keyof FormData, value: string | boolean) => void
   onBack: () => void
-  onSubmit: () => void
+  onSubmit: (files: Record<string, File>) => void
   isSubmitting?: boolean
 }
 
@@ -54,6 +54,25 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
   const [showMinorModal, setShowMinorModal] = useState(false)
   const [hasSeenMinorModal, setHasSeenMinorModal] = useState(false)
 
+  // Archivos
+  const [files, setFiles] = useState<Record<string, File>>({})
+
+  const handleFileChange = (tipo: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0]
+      const isImage = file.type.startsWith('image/')
+      // Si el archivo supera 10MB y no es imagen, bloqueamos o alertamos (las imágenes se comprimirán en el backend, pero igual avisamos o bloqueamos).
+      // El backend permitirá 50MB, pero la cuenta de Cloudinary restringe a 10MB.
+      // Así que advertimos si excede 10MB y no es imagen (las imágenes se reducirán).
+      if (file.size > 10 * 1024 * 1024 && !isImage) {
+        toast.error('El archivo supera el límite permitido de 10MB. Por favor, suba una versión más ligera o comprimida.', { position: 'top-center', duration: 5000 })
+        e.target.value = '' // reset input
+        return
+      }
+      setFiles(prev => ({ ...prev, [tipo]: file }))
+    }
+  }
+
   useEffect(() => {
     if (edad && parseInt(edad) < 18 && !hasSeenMinorModal) {
       setShowMinorModal(true)
@@ -91,7 +110,16 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
       return
     }
     
-    onSubmit()
+    // Validación de archivos obligatorios
+    const requiredFiles = ['DNI', 'declaracion_veracidad', 'certificado_estudios', 'declaracion_antecedentes']
+    for (const req of requiredFiles) {
+      if (!files[req]) {
+        toast.error(`Por favor suba el documento obligatorio: ${req.replace('_', ' ')}`, { position: 'top-center' })
+        return
+      }
+    }
+
+    onSubmit(files)
   }
 
   // Helper para cambios en cascada
@@ -749,23 +777,23 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
         <div className="space-y-5">
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Documento Nacional de Identidad - Actualizado - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('DNI', e)} className={fileInputClasses} />
           </label>
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Compromiso de entregar certificado de estudios en caso de ingresar (Solo para 5to año)
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('compromiso_estudios', e)} className={fileInputClasses} />
           </label>
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Declaración Jurada de veracidad de la documentación - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('declaracion_veracidad', e)} className={fileInputClasses} />
           </label>
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Certificado de Estudios o Constancia de logros / 5to año. - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('certificado_estudios', e)} className={fileInputClasses} />
           </label>
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Declaración Jurada de no tener antecedentes penales - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('declaracion_antecedentes', e)} className={fileInputClasses} />
           </label>
         </div>
       </div>

@@ -77,7 +77,7 @@ export default function ValidacionMovil() {
 
   const enviarABackend = async () => {
     setStep(4); // Loading
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://192.168.18.234:8000';
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://10.70.74.122:8000';
     try {
       const res = await fetch(`${apiUrl}/api/verificacion/subir-foto`, {
         method: 'POST',
