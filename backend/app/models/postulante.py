@@ -38,6 +38,7 @@ class Postulante(Base):
 
     # === PROCEDENCIA Y NACIMIENTO ===
     foto: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    foto_fotocheck_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     procedencia: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, default="Perú")
     pais_nacimiento: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     departamento_nacimiento: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)

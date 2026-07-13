@@ -8,6 +8,8 @@ import PaymentModal from './components/PaymentModal'
 import AdminDashboard from './components/AdminDashboard'
 import LoginModal from './components/LoginModal'
 import CarnetPDF from './components/CarnetPDF'
+import MatriculaPaso1 from './components/MatriculaPaso1'
+import FormularioDatosPaso2 from './components/FormularioDatosPaso2'
 import { loginAdmin, registrarPostulante, saveToken, removeToken, type PostulanteRegistroPayload } from './api'
 import logoUnica from './assets/logo-unica.png'
 
@@ -21,6 +23,8 @@ export type FormData = {
   sexo: string
   estadoCivil: string
   numeroHijos: string
+  isBiometricVerified?: boolean
+  consentimientoLey29733?: boolean
   foto: string
   procedencia: string
   paisNacimiento: string
@@ -136,6 +140,7 @@ const initialForm: FormData = {
   declaracionAntecedentes: '',
   declaracionVeracidad: '',
   aceptaTerminos: false,
+  consentimientoLey29733: false,
   educacionExtranjeroEsp: '',
   proceso: '2026-2- PROCESO DE ADMISION 2026-1 ORDINARIO, VICTIMAS DE TERRORISMO',
   modalidad: 'ORDINARIO, VICTIMAS DE TERRORISMO',
@@ -146,7 +151,13 @@ const initialForm: FormData = {
 const DEV_ADMIN_BYPASS = true
 //eliminar luego
 
+import ValidacionMovil from './components/ValidacionMovil'
+
 function App() {
+  if (window.location.pathname === '/validar-movil') {
+    return <ValidacionMovil />
+  }
+
   const [step, setStep] = useState<'registro' | 'ficha' | 'success'>('registro')
   const [isAdmin, setIsAdmin] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
@@ -164,6 +175,30 @@ function App() {
   })
   const [payments, setPayments] = useState<PaymentItem[]>([])
   const [form, setForm] = useState<FormData>(initialForm)
+
+  const [identidadValidada, setIdentidadValidada] = useState(false)
+  const [showSeguridadModal, setShowSeguridadModal] = useState(false)
+  const [dniEstudiante, setDniEstudiante] = useState('')
+
+  const manejarExitoSeguridad = (dniAprobado: string, datosExtraidos?: any) => {
+    setDniEstudiante(dniAprobado)
+    handleInput('nroDocumento', dniAprobado)
+    if (datosExtraidos) {
+      if (datosExtraidos.nombres) handleInput('nombres', datosExtraidos.nombres)
+      if (datosExtraidos.apellido_paterno) handleInput('apellidoPaterno', datosExtraidos.apellido_paterno)
+      if (datosExtraidos.apellido_materno) handleInput('apellidoMaterno', datosExtraidos.apellido_materno)
+      if (datosExtraidos.sexo) handleInput('sexo', datosExtraidos.sexo === 'M' ? 'Masculino' : (datosExtraidos.sexo === 'F' ? 'Femenino' : 'No especifica'))
+      if (datosExtraidos.fecha_nacimiento) handleInput('fechaNacimiento', datosExtraidos.fecha_nacimiento)
+      if (datosExtraidos.estado_civil) {
+        const estCivil = datosExtraidos.estado_civil.charAt(0).toUpperCase() + datosExtraidos.estado_civil.slice(1);
+        handleInput('estadoCivil', estCivil);
+      }
+      handleInput('isBiometricVerified', true)
+    }
+    setIdentidadValidada(true)
+    setShowSeguridadModal(false)
+    setStep('ficha') // Ir a la ficha personalizada
+  }
 
   const montoRequerido = useMemo(() => {
     if (selectedColegio === 'Particular') return 550;
@@ -219,15 +254,7 @@ function App() {
     }))
   }
 
-  const addPayment = () => {
-    if (!newPayment.operacion || !newPayment.monto || !newPayment.fecha) return
-    setPayments((current) => [...current, newPayment])
-    setNewPayment({ tipo: pagoOptions[0], operacion: '', monto: '', fecha: '' })
-  }
 
-  const removePayment = (index: number) => {
-    setPayments((current) => current.filter((_, idx) => idx !== index))
-  }
 
   const markPaymentValid = () => {
     setForm((current) => ({ ...current, pagoValidado: true }))
@@ -236,6 +263,23 @@ function App() {
       duration: 4000,
       position: 'top-center'
     })
+  }
+
+  const handleIrFicha = () => {
+    if (!form.nroDocumento) {
+      toast.error('Debe ingresar su número de documento (DNI)', { position: 'top-center' })
+      return
+    }
+    if (!paymentValidated) {
+      toast.error('Debe validar el pago correspondiente', { position: 'top-center' })
+      return
+    }
+    
+    if (!identidadValidada) {
+      setShowSeguridadModal(true)
+    } else {
+      setStep('ficha')
+    }
   }
 
   const finishRegistration = async () => {
@@ -413,7 +457,7 @@ function App() {
               <RegistrationForm
                 form={form}
                 onChange={handleInput}
-                onContinue={() => setStep('ficha')}
+                onContinue={handleIrFicha}
                 selectedColegio={selectedColegio}
                 setSelectedColegio={setSelectedColegio}
                 onOpenPayment={() => setShowPaymentModal(true)}
@@ -422,8 +466,15 @@ function App() {
               />
             )}
 
+            <MatriculaPaso1 
+              isOpen={showSeguridadModal} 
+              dniInicial={form.nroDocumento}
+              onSuccess={manejarExitoSeguridad} 
+              onClose={() => setShowSeguridadModal(false)}
+            />
+
             {step === 'ficha' && (
-              <ApplicationForm
+              <ApplicationForm 
                 form={form}
                 edad={edad}
                 onChange={handleInput}
@@ -462,14 +513,12 @@ function App() {
           <PaymentModal
             visible={showPaymentModal}
             onClose={() => setShowPaymentModal(false)}
-            newPayment={newPayment}
-            setNewPayment={setNewPayment}
             payments={payments}
-            addPayment={addPayment}
-            paymentTotal={paymentTotal}
             requiredTotal={montoRequerido}
-            onValidatePayment={markPaymentValid}
-            onRemovePayment={removePayment}
+            onSave={(localPayments) => {
+              setPayments(localPayments)
+              markPaymentValid()
+            }}
           />
         </div>
       )}

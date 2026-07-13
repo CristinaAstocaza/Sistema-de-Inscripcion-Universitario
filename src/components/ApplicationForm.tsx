@@ -71,7 +71,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
       { key: 'fechaNacimiento', label: 'Fecha de nacimiento', id: 'field-fechaNacimiento' },
       { key: 'departamentoDomicilio', label: 'Departamento (Domicilio)', id: 'field-departamentoDomicilio' },
       { key: 'areaAcademica', label: 'Área Académica', id: 'field-areaAcademica' },
-      { key: 'escuelaProfesional', label: 'Carrera profesional a Postular', id: 'field-escuelaProfesional' }
+      { key: 'escuelaProfesional', label: 'Carrera profesional a Postular', id: 'field-escuelaProfesional' },
+      { key: 'consentimientoLey29733', label: 'Consentimiento de Ley 29733', id: 'field-foto' }
     ]
 
     const missingField = requiredFields.find(f => !form[f.key as keyof FormData])
@@ -128,6 +129,19 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
             onCapture={(base64) => onChange('foto', base64)} 
             currentImage={form.foto} 
           />
+          <div className="mt-4 p-4 border border-blue-100 bg-blue-50/50 rounded-xl">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input 
+                type="checkbox" 
+                checked={!!form.consentimientoLey29733}
+                onChange={(e) => onChange('consentimientoLey29733', e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span className="text-xs text-gray-600 leading-relaxed">
+                Autorizo expresamente a la UNICA el uso de los sensores de captura de imagen para la verificación de la fotografía oficial del fotocheck académico y su análisis biométrico mediante Inteligencia Artificial, conforme a la <strong>Ley N° 29733 (Ley de Protección de Datos Personales)</strong>.
+              </span>
+            </label>
+          </div>
         </div>
 
         <div className="mb-6 border-t border-slate-100 pt-8">
@@ -143,7 +157,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   value={form.nombres || ''}
                   onChange={(event) => onChange('nombres', event.target.value)}
                   placeholder="Nombres"
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  readOnly={!!form.isBiometricVerified}
                 />
               </label>
               <label className="space-y-2 text-sm font-medium text-slate-700">
@@ -153,7 +168,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   value={form.apellidoPaterno || ''}
                   onChange={(event) => onChange('apellidoPaterno', event.target.value)}
                   placeholder="Apellido paterno"
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  readOnly={!!form.isBiometricVerified}
                 />
               </label>
               <label className="space-y-2 text-sm font-medium text-slate-700">
@@ -162,7 +178,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   value={form.apellidoMaterno || ''}
                   onChange={(event) => onChange('apellidoMaterno', event.target.value)}
                   placeholder="Apellido materno"
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  readOnly={!!form.isBiometricVerified}
                 />
               </label>
             </div>
@@ -174,7 +191,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   id="field-tipoDocumento"
                   value={form.tipoDocumento || ''}
                   onChange={(event) => onChange('tipoDocumento', event.target.value)}
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  disabled={!!form.isBiometricVerified}
                 >
                   <option value="">Seleccionar</option>
                   <option>DNI</option>
@@ -189,7 +207,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   value={form.nroDocumento || ''}
                   onChange={(event) => onChange('nroDocumento', event.target.value)}
                   placeholder="Ej. 70314759"
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  readOnly={!!form.isBiometricVerified}
                 />
               </label>
               <div className="space-y-2 text-sm font-medium text-slate-700">
@@ -199,11 +218,12 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                     <button
                       type="button"
                       key={option}
-                      onClick={() => onChange('sexo', option)}
+                      onClick={() => !form.isBiometricVerified && onChange('sexo', option)}
+                      disabled={!!form.isBiometricVerified}
                       className={`rounded-full px-4 py-2 text-sm transition ${
                         form.sexo === option
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          ? (form.isBiometricVerified ? 'bg-slate-600 text-white cursor-not-allowed opacity-80' : 'bg-slate-900 text-white')
+                          : (form.isBiometricVerified ? 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-60' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')
                       }`}
                     >
                       {option}
@@ -222,7 +242,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                     type="date"
                     value={form.fechaNacimiento || ''}
                     onChange={(event) => onChange('fechaNacimiento', event.target.value)}
-                    className={inputClasses}
+                    className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                    readOnly={!!form.isBiometricVerified}
                   />
                 </div>
               </label>
@@ -236,7 +257,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   <select
                     value={form.estadoCivil || ''}
                     onChange={(event) => onChange('estadoCivil', event.target.value)}
-                    className={inputClasses}
+                    disabled={!!form.isBiometricVerified && !!form.estadoCivil}
+                    className={`${inputClasses} ${form.isBiometricVerified && form.estadoCivil ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
                   >
                     <option>Soltero</option>
                     <option>Casado</option>

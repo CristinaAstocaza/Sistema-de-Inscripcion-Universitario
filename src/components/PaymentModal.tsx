@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { HelpCircle, X } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import voucherImg from '../assets/voucher.png'
@@ -13,51 +13,86 @@ interface PaymentItem {
 interface PaymentModalProps {
   visible: boolean
   onClose: () => void
-  newPayment: PaymentItem
-  setNewPayment: (payment: PaymentItem) => void
   payments: PaymentItem[]
-  addPayment: () => void
-  paymentTotal: number
   requiredTotal: number
-  onValidatePayment: () => void
-  onRemovePayment: (index: number) => void
+  onSave: (confirmedPayments: PaymentItem[]) => void
 }
 
 export default function PaymentModal({
   visible,
   onClose,
-  newPayment,
-  setNewPayment,
   payments,
-  addPayment,
-  paymentTotal,
   requiredTotal,
-  onValidatePayment,
-  onRemovePayment,
+  onSave,
 }: PaymentModalProps) {
   const [showGuide, setShowGuide] = useState(false)
+  
+  const [localPayments, setLocalPayments] = useState<PaymentItem[]>([])
+  const [localNewPayment, setLocalNewPayment] = useState<PaymentItem>({
+    tipo: 'Entidad Financiera (Banco/Caja)',
+    operacion: '',
+    monto: '',
+    fecha: ''
+  })
+
+  // Sincronizar solo cuando el modal se abre para evitar mutaciones fantasmas en el fondo
+  useEffect(() => {
+    if (visible) {
+      setLocalPayments([...payments])
+      setLocalNewPayment({
+        tipo: 'Entidad Financiera (Banco/Caja)',
+        operacion: '',
+        monto: '',
+        fecha: ''
+      })
+    }
+  }, [visible, payments])
 
   if (!visible) return null
 
   const pagoOptions = ['Entidad Financiera (Banco/Caja)', 'Depósito en efectivo', 'Transferencia']
 
+  const localPaymentTotal = localPayments.reduce((sum, item) => sum + parseFloat(item.monto || '0'), 0)
+
   const handleLocalAdd = () => {
-    if (!newPayment.tipo || !newPayment.operacion || !newPayment.monto || !newPayment.fecha) {
+    if (!localNewPayment.tipo || !localNewPayment.operacion || !localNewPayment.monto || !localNewPayment.fecha) {
       toast.error('Complete todos los campos del comprobante', { position: 'top-center' })
       return
     }
-    addPayment()
+    
+    const newMonto = parseFloat(localNewPayment.monto)
+    if (isNaN(newMonto) || newMonto <= 0) {
+      toast.error('Ingrese un monto válido', { position: 'top-center' })
+      return
+    }
+
+    const nextTotal = localPaymentTotal + newMonto
+
+    if (nextTotal > requiredTotal) {
+      toast.error(
+        `El monto total ingresado (S/. ${nextTotal.toFixed(2)}) supera el límite permitido de S/. ${requiredTotal.toFixed(2)}. Su expediente quedará bloqueado para auditoría manual.`,
+        { duration: 5000, position: 'top-center' }
+      )
+      return
+    }
+
+    setLocalPayments([...localPayments, localNewPayment])
+    setLocalNewPayment({ ...localNewPayment, operacion: '', monto: '', fecha: '' })
+  }
+
+  const handleLocalRemove = (indexToRemove: number) => {
+    setLocalPayments(localPayments.filter((_, idx) => idx !== indexToRemove))
   }
 
   const handleLocalSave = () => {
-    if (paymentTotal < requiredTotal) {
+    if (localPaymentTotal < requiredTotal) {
       toast.error(`Falta completar el pago correspondiente. El monto total requerido es S/. ${requiredTotal.toFixed(2)}`, { 
         position: 'top-center',
         duration: 4000
       })
       return
     }
-    onValidatePayment()
+    onSave(localPayments)
     onClose()
   }
 
@@ -82,8 +117,8 @@ export default function PaymentModal({
           <label className="space-y-2 text-sm font-medium text-slate-700">
             Pago por
             <select
-              value={newPayment.tipo}
-              onChange={(event) => setNewPayment({ ...newPayment, tipo: event.target.value })}
+              value={localNewPayment.tipo}
+              onChange={(event) => setLocalNewPayment({ ...localNewPayment, tipo: event.target.value })}
               className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
             >
               {pagoOptions.map((option) => (
@@ -104,8 +139,8 @@ export default function PaymentModal({
               </button>
             </div>
             <input
-              value={newPayment.operacion}
-              onChange={(event) => setNewPayment({ ...newPayment, operacion: event.target.value })}
+              value={localNewPayment.operacion}
+              onChange={(event) => setLocalNewPayment({ ...localNewPayment, operacion: event.target.value })}
               placeholder="Nro. Operación"
               className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
             />
@@ -113,8 +148,8 @@ export default function PaymentModal({
           <label className="space-y-2 text-sm font-medium text-slate-700">
             Monto
             <input
-              value={newPayment.monto}
-              onChange={(event) => setNewPayment({ ...newPayment, monto: event.target.value })}
+              value={localNewPayment.monto}
+              onChange={(event) => setLocalNewPayment({ ...localNewPayment, monto: event.target.value })}
               placeholder="Monto"
               type="number"
               min={0}
@@ -125,8 +160,8 @@ export default function PaymentModal({
             Fecha
             <input
               type="date"
-              value={newPayment.fecha}
-              onChange={(event) => setNewPayment({ ...newPayment, fecha: event.target.value })}
+              value={localNewPayment.fecha}
+              onChange={(event) => setLocalNewPayment({ ...localNewPayment, fecha: event.target.value })}
               className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
             />
           </label>
@@ -140,7 +175,7 @@ export default function PaymentModal({
           >
             Agregar
           </button>
-          <div className="text-sm text-slate-500">Mostrar {payments.length} registro(s)</div>
+          <div className="text-sm text-slate-500">Mostrar {localPayments.length} registro(s)</div>
         </div>
 
         <div className="mt-6 overflow-hidden rounded-3xl border border-slate-200 bg-slate-50">
@@ -151,10 +186,10 @@ export default function PaymentModal({
             <span>Fecha</span>
             <span>Opciones</span>
           </div>
-          {payments.length === 0 ? (
+          {localPayments.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-slate-500">Ningún dato disponible en esta tabla</div>
           ) : (
-            payments.map((item, index) => (
+            localPayments.map((item, index) => (
               <div key={`${item.operacion}-${index}`} className="grid grid-cols-[1.4fr_1fr_1fr_1.2fr_0.8fr] gap-2 border-t border-slate-200 px-4 py-4 text-sm text-slate-700">
                 <span>{item.tipo}</span>
                 <span>{item.operacion}</span>
@@ -162,7 +197,7 @@ export default function PaymentModal({
                 <span>{item.fecha}</span>
                 <button
                   type="button"
-                  onClick={() => onRemovePayment(index)}
+                  onClick={() => handleLocalRemove(index)}
                   className="rounded-2xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
                 >
                   Eliminar
@@ -174,7 +209,7 @@ export default function PaymentModal({
 
         <div className="mt-5 flex items-center justify-between rounded-3xl bg-slate-100 px-5 py-4 text-sm text-slate-700">
           <span>Total ingresado</span>
-          <span className="font-semibold">S/. {paymentTotal.toFixed(2)}</span>
+          <span className="font-semibold">S/. {localPaymentTotal.toFixed(2)}</span>
         </div>
 
         <div className="mt-6 flex justify-end gap-3">
