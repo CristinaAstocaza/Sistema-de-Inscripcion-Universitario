@@ -7,6 +7,7 @@ import ApplicationForm from './components/ApplicationForm'
 import PaymentModal from './components/PaymentModal'
 import AdminDashboard from './components/AdminDashboard'
 import LoginModal from './components/LoginModal'
+import VerificationPage from './components/VerificationPage'
 import CarnetPDF from './components/CarnetPDF'
 import { loginAdmin, registrarPostulante, saveToken, removeToken, type PostulanteRegistroPayload } from './api'
 import logoUnica from './assets/logo-unica.png'
@@ -147,7 +148,7 @@ const DEV_ADMIN_BYPASS = true
 //eliminar luego
 
 function App() {
-  const [step, setStep] = useState<'registro' | 'ficha' | 'success'>('registro')
+  const [step, setStep] = useState<'registro' | 'ficha' | 'verificacion' | 'success'>('registro')
   const [isAdmin, setIsAdmin] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
   const [loginError, setLoginError] = useState('')
@@ -410,16 +411,51 @@ function App() {
             </header>
 
             {step === 'registro' && (
-              <RegistrationForm
-                form={form}
-                onChange={handleInput}
-                onContinue={() => setStep('ficha')}
-                selectedColegio={selectedColegio}
-                setSelectedColegio={setSelectedColegio}
-                onOpenPayment={() => setShowPaymentModal(true)}
-                paymentValidated={paymentValidated}
-                montoRequerido={montoRequerido}
-              />
+              <div className="grid gap-6 xl:grid-cols-[1.3fr_0.7fr]">
+                <RegistrationForm
+                  form={form}
+                  onChange={handleInput}
+                  onContinue={() => setStep('ficha')}
+                  selectedColegio={selectedColegio}
+                  setSelectedColegio={setSelectedColegio}
+                  onOpenPayment={() => setShowPaymentModal(true)}
+                  paymentValidated={paymentValidated}
+                  montoRequerido={montoRequerido}
+                />
+
+                <aside className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-300/20 ring-1 ring-slate-200">
+                  <p className="text-sm uppercase tracking-[0.24em] text-slate-500">Información importante</p>
+                  <h3 className="mt-3 text-2xl font-semibold text-slate-900">Valida tus datos y archivos</h3>
+                  <p className="mt-4 text-sm leading-6 text-slate-600">
+                    Esta revisión te ayuda a confirmar si los datos o documentos que cargaste tienen alguna observación.
+                    No se trata del pago en esta etapa, sino de la calidad y corrección de tu información y archivos.
+                  </p>
+
+                  <div className="mt-5 space-y-4 rounded-3xl border border-amber-100 bg-amber-50 p-5">
+                    <p className="text-sm font-semibold text-amber-900">Observaciones posibles</p>
+                    <ul className="mt-3 space-y-2 text-sm text-amber-800">
+                      <li>Documento mal escaneado</li>
+                      <li>Archivo incompleto</li>
+                      <li>Datos personales incorrectos</li>
+                      <li>Información inconsistente</li>
+                    </ul>
+                  </div>
+
+                  <div className="mt-6 space-y-3 rounded-3xl border border-slate-200 bg-white p-5">
+                    <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">Siguiente paso</p>
+                    <p className="text-sm text-slate-600">
+                      Si sospechas de algún error en tus datos o archivos, ve a la página de verificación y solicita el código de consulta.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setStep('verificacion')}
+                      className="inline-flex w-full items-center justify-center rounded-2xl bg-sky-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-700"
+                    >
+                      Consultar estado de validación
+                    </button>
+                  </div>
+                </aside>
+              </div>
             )}
 
             {step === 'ficha' && (
@@ -430,6 +466,14 @@ function App() {
                 onBack={() => setStep('registro')}
                 onSubmit={finishRegistration}
                 isSubmitting={isSubmitting}
+              />
+            )}
+
+            {step === 'verificacion' && (
+              <VerificationPage
+                form={form}
+                paymentValidated={paymentValidated}
+                onBack={() => setStep('registro')}
               />
             )}
 
