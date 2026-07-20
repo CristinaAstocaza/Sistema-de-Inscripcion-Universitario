@@ -7,6 +7,7 @@ import ApplicationForm from './components/ApplicationForm'
 import PaymentModal from './components/PaymentModal'
 import AdminDashboard from './components/AdminDashboard'
 import LoginModal from './components/LoginModal'
+import VerificationPage from './components/VerificationPage'
 import CarnetPDF from './components/CarnetPDF'
 import MatriculaPaso1 from './components/MatriculaPaso1'
 import FormularioDatosPaso2 from './components/FormularioDatosPaso2'
@@ -151,11 +152,11 @@ const initialForm: FormData = {
 import ValidacionMovil from './components/ValidacionMovil'
 
 function App() {
+
   if (window.location.pathname === '/validar-movil') {
     return <ValidacionMovil />
   }
-
-  const [step, setStep] = useState<'registro' | 'ficha' | 'success'>('registro')
+  const [step, setStep] = useState<'registro' | 'ficha' | 'success'>('registro
   const [isAdmin, setIsAdmin] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
   const [loginError, setLoginError] = useState('')
@@ -491,6 +492,14 @@ function App() {
                 onBack={() => setStep('registro')}
                 onSubmit={finishRegistration}
                 isSubmitting={isSubmitting}
+              />
+            )}
+
+            {step === 'verificacion' && (
+              <VerificationPage
+                form={form}
+                paymentValidated={paymentValidated}
+                onBack={() => setStep('registro')}
               />
             )}
 
