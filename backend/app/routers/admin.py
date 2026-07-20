@@ -45,7 +45,11 @@ def listar_postulantes(
 )
 def ver_postulante_admin(postulante_id: int, db: Session = Depends(get_db)):
     """Retorna todos los datos del postulante incluyendo familiares, pagos y documentos."""
-    return postulante_service.obtener_postulante_por_id(db, postulante_id)
+    postulante = postulante_service.obtener_postulante_por_id(db, postulante_id)
+    print("--- LOG DOCUMENTOS ADMIN ---")
+    for doc in postulante.documentos:
+        print(f"Tipo: {doc.tipo_documento} | URL: {doc.ruta_archivo}")
+    return postulante
 
 
 @router.patch(

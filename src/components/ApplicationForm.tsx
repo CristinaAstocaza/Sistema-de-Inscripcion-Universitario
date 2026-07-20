@@ -12,7 +12,7 @@ interface ApplicationFormProps {
   edad: string
   onChange: (key: keyof FormData, value: string | boolean) => void
   onBack: () => void
-  onSubmit: () => void
+  onSubmit: (files: Record<string, File>) => void
   isSubmitting?: boolean
 }
 
@@ -54,6 +54,25 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
   const [showMinorModal, setShowMinorModal] = useState(false)
   const [hasSeenMinorModal, setHasSeenMinorModal] = useState(false)
 
+  // Archivos
+  const [files, setFiles] = useState<Record<string, File>>({})
+
+  const handleFileChange = (tipo: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0]
+      const isImage = file.type.startsWith('image/')
+      // Si el archivo supera 10MB y no es imagen, bloqueamos o alertamos (las imágenes se comprimirán en el backend, pero igual avisamos o bloqueamos).
+      // El backend permitirá 50MB, pero la cuenta de Cloudinary restringe a 10MB.
+      // Así que advertimos si excede 10MB y no es imagen (las imágenes se reducirán).
+      if (file.size > 10 * 1024 * 1024 && !isImage) {
+        toast.error('El archivo supera el límite permitido de 10MB. Por favor, suba una versión más ligera o comprimida.', { position: 'top-center', duration: 5000 })
+        e.target.value = '' // reset input
+        return
+      }
+      setFiles(prev => ({ ...prev, [tipo]: file }))
+    }
+  }
+
   useEffect(() => {
     if (edad && parseInt(edad) < 18 && !hasSeenMinorModal) {
       setShowMinorModal(true)
@@ -71,7 +90,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
       { key: 'fechaNacimiento', label: 'Fecha de nacimiento', id: 'field-fechaNacimiento' },
       { key: 'departamentoDomicilio', label: 'Departamento (Domicilio)', id: 'field-departamentoDomicilio' },
       { key: 'areaAcademica', label: 'Área Académica', id: 'field-areaAcademica' },
-      { key: 'escuelaProfesional', label: 'Carrera profesional a Postular', id: 'field-escuelaProfesional' }
+      { key: 'escuelaProfesional', label: 'Carrera profesional a Postular', id: 'field-escuelaProfesional' },
+      { key: 'consentimientoLey29733', label: 'Consentimiento de Ley 29733', id: 'field-foto' }
     ]
 
     const missingField = requiredFields.find(f => !form[f.key as keyof FormData])
@@ -90,7 +110,16 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
       return
     }
     
-    onSubmit()
+    // Validación de archivos obligatorios
+    const requiredFiles = ['DNI', 'declaracion_veracidad', 'certificado_estudios', 'declaracion_antecedentes']
+    for (const req of requiredFiles) {
+      if (!files[req]) {
+        toast.error(`Por favor suba el documento obligatorio: ${req.replace('_', ' ')}`, { position: 'top-center' })
+        return
+      }
+    }
+
+    onSubmit(files)
   }
 
   // Helper para cambios en cascada
@@ -128,6 +157,19 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
             onCapture={(base64) => onChange('foto', base64)} 
             currentImage={form.foto} 
           />
+          <div className="mt-4 p-4 border border-blue-100 bg-blue-50/50 rounded-xl">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input 
+                type="checkbox" 
+                checked={!!form.consentimientoLey29733}
+                onChange={(e) => onChange('consentimientoLey29733', e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span className="text-xs text-gray-600 leading-relaxed">
+                Autorizo expresamente a la UNICA el uso de los sensores de captura de imagen para la verificación de la fotografía oficial del fotocheck académico y su análisis biométrico mediante Inteligencia Artificial, conforme a la <strong>Ley N° 29733 (Ley de Protección de Datos Personales)</strong>.
+              </span>
+            </label>
+          </div>
         </div>
 
         <div className="mb-6 border-t border-slate-100 pt-8">
@@ -143,7 +185,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   value={form.nombres || ''}
                   onChange={(event) => onChange('nombres', event.target.value)}
                   placeholder="Nombres"
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  readOnly={!!form.isBiometricVerified}
                 />
               </label>
               <label className="space-y-2 text-sm font-medium text-slate-700">
@@ -153,7 +196,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   value={form.apellidoPaterno || ''}
                   onChange={(event) => onChange('apellidoPaterno', event.target.value)}
                   placeholder="Apellido paterno"
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  readOnly={!!form.isBiometricVerified}
                 />
               </label>
               <label className="space-y-2 text-sm font-medium text-slate-700">
@@ -162,7 +206,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   value={form.apellidoMaterno || ''}
                   onChange={(event) => onChange('apellidoMaterno', event.target.value)}
                   placeholder="Apellido materno"
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  readOnly={!!form.isBiometricVerified}
                 />
               </label>
             </div>
@@ -174,7 +219,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   id="field-tipoDocumento"
                   value={form.tipoDocumento || ''}
                   onChange={(event) => onChange('tipoDocumento', event.target.value)}
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  disabled={!!form.isBiometricVerified}
                 >
                   <option value="">Seleccionar</option>
                   <option>DNI</option>
@@ -189,7 +235,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   value={form.nroDocumento || ''}
                   onChange={(event) => onChange('nroDocumento', event.target.value)}
                   placeholder="Ej. 70314759"
-                  className={inputClasses}
+                  className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                  readOnly={!!form.isBiometricVerified}
                 />
               </label>
               <div className="space-y-2 text-sm font-medium text-slate-700">
@@ -199,11 +246,12 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                     <button
                       type="button"
                       key={option}
-                      onClick={() => onChange('sexo', option)}
+                      onClick={() => !form.isBiometricVerified && onChange('sexo', option)}
+                      disabled={!!form.isBiometricVerified}
                       className={`rounded-full px-4 py-2 text-sm transition ${
                         form.sexo === option
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          ? (form.isBiometricVerified ? 'bg-slate-600 text-white cursor-not-allowed opacity-80' : 'bg-slate-900 text-white')
+                          : (form.isBiometricVerified ? 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-60' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')
                       }`}
                     >
                       {option}
@@ -222,7 +270,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                     type="date"
                     value={form.fechaNacimiento || ''}
                     onChange={(event) => onChange('fechaNacimiento', event.target.value)}
-                    className={inputClasses}
+                    className={`${inputClasses} ${form.isBiometricVerified ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
+                    readOnly={!!form.isBiometricVerified}
                   />
                 </div>
               </label>
@@ -236,7 +285,8 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                   <select
                     value={form.estadoCivil || ''}
                     onChange={(event) => onChange('estadoCivil', event.target.value)}
-                    className={inputClasses}
+                    disabled={!!form.isBiometricVerified && !!form.estadoCivil}
+                    className={`${inputClasses} ${form.isBiometricVerified && form.estadoCivil ? 'bg-slate-200 cursor-not-allowed opacity-80' : ''}`}
                   >
                     <option>Soltero</option>
                     <option>Casado</option>
@@ -727,23 +777,23 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
         <div className="space-y-5">
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Documento Nacional de Identidad - Actualizado - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('DNI', e)} className={fileInputClasses} />
           </label>
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Compromiso de entregar certificado de estudios en caso de ingresar (Solo para 5to año)
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('compromiso_estudios', e)} className={fileInputClasses} />
           </label>
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Declaración Jurada de veracidad de la documentación - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('declaracion_veracidad', e)} className={fileInputClasses} />
           </label>
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Certificado de Estudios o Constancia de logros / 5to año. - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('certificado_estudios', e)} className={fileInputClasses} />
           </label>
           <label className="block space-y-2 text-sm font-medium text-slate-700">
             Declaración Jurada de no tener antecedentes penales - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx" className={fileInputClasses} />
+            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('declaracion_antecedentes', e)} className={fileInputClasses} />
           </label>
         </div>
       </div>

@@ -7,7 +7,7 @@ from app.config import settings
 from app.database import engine, Base
 import app.models  # noqa: F401 - registra todos los modelos en SQLAlchemy
 
-from app.routers import auth, postulantes, pagos, documentos, admin
+from app.routers import auth, postulantes, pagos, documentos, admin, verificacion, matricula
 
 # ─── Crear tablas en BD al iniciar ───────────────────────────────────────────
 # Equivalente a hibernate.hbm2ddl.auto=update
@@ -44,10 +44,15 @@ Para las rutas protegidas, usa el botón **Authorize** con el JWT obtenido del e
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        settings.frontend_url,      # http://localhost:5173
-        "http://localhost:5174",    # Puerto alternativo de Vite
+        settings.frontend_url,
+        "http://localhost:5173",
+        "http://localhost:5174",
         "http://127.0.0.1:5173",
         "http://127.0.0.1:5174",
+        "http://192.168.18.234:5173",
+        "http://192.168.18.234:5174",
+        "http://10.70.74.122:5173",
+        "http://10.70.74.122:5174"
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -60,6 +65,8 @@ app.include_router(postulantes.router)
 app.include_router(pagos.router)
 app.include_router(documentos.router)
 app.include_router(admin.router)
+app.include_router(verificacion.router)
+app.include_router(matricula.router)
 
 
 # ─── Health check ────────────────────────────────────────────────────────────

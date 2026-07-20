@@ -133,7 +133,7 @@ export default function CarnetPDF({ form }: Props) {
           <div className="flex-1 text-center font-bold leading-relaxed pt-3 pr-12" style={{ color: '#1f2937' }}>
             <p className="text-base">OFICINA CENTRAL DE ADMISIÓN</p>
             <p className="text-[13px] uppercase mt-2">PROCESO DE ADMISIÓN PROCESO DE INSCRIPCIÓN</p>
-            <p className="text-lg mt-3">DECLARACIÓN JURADA DE NO TENER<br/>ANTEcedentes PENALES</p>
+            <p className="text-lg mt-3">DECLARACIÓN JURADA DE NO TENER<br/>ANTECEDENTES PENALES</p>
           </div>
         </div>
 

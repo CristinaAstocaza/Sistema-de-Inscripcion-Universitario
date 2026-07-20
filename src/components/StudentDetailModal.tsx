@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { X, Download, Eye, Send, Paperclip } from 'lucide-react'
 import type { FormData } from '../App'
+import { cambiarEstadoPostulante } from '../api'
 
 interface StudentDetailModalProps {
   visible: boolean
-  student: (Omit<FormData, 'pagoValidado'> & { id: number; pagoValidado: string; estadoRegistro: string }) | null
+  student: (Omit<FormData, 'pagoValidado'> & { id: number; pagoValidado: string; estadoRegistro: string; documentosBackend?: any[] }) | null
   onClose: () => void
 }
 
@@ -16,6 +17,7 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
   const [selectedObservationDocs, setSelectedObservationDocs] = useState<string[]>([])
   const [observationComment, setObservationComment] = useState('')
   const [observationMessage, setObservationMessage] = useState('')
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
 
   useEffect(() => {
     if (student?.correo) {
@@ -25,13 +27,40 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
 
   if (!visible || !student) return null
 
-  const documentos = [
-    { name: 'Documento Nacional de Identidad', uploaded: true, file: 'DNI_12345678.pdf' },
-    { name: 'Declaración Jurada de Veracidad', uploaded: true, file: 'declaracion_veracidad.pdf' },
-    { name: 'Certificado de Estudios', uploaded: true, file: 'certificado_estudios.pdf' },
-    { name: 'Declaración de Antecedentes Penales', uploaded: true, file: 'declaracion_antecedentes.pdf' },
-    { name: 'Compromiso de Estudios', uploaded: false, file: null },
+  const requiredDocTypes = [
+    { type: 'DNI', label: 'Documento Nacional de Identidad (DNI)' },
+    { type: 'declaracion_veracidad', label: 'Declaración Jurada de Veracidad' },
+    { type: 'certificado_estudios', label: 'Certificado de Estudios o Constancia de Logros' },
+    { type: 'declaracion_antecedentes', label: 'Declaración Jurada de No Antecedentes Penales' },
+    { type: 'compromiso_estudios', label: 'Compromiso de Entrega de Certificado' }
   ]
+
+  const documentos = requiredDocTypes.map(req => {
+    const backendDoc = student.documentosBackend?.find((d: any) => d.tipo_documento === req.type)
+    return {
+      id: backendDoc?.id,
+      name: req.label,
+      uploaded: !!backendDoc,
+      file: backendDoc?.nombre_archivo || null,
+      url: backendDoc?.ruta_archivo || null
+    }
+  })
+
+  const handleViewOrDownload = (url: string | null, download: boolean = false) => {
+    if (!url) return
+    if (download) {
+      const a = document.createElement('a')
+      a.href = url
+      // Determinar la extensión (por si es pdf, png, jpg)
+      const extension = url.split('.').pop() || 'pdf'
+      a.download = `documento.${extension}`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+    } else {
+      setPreviewUrl(url)
+    }
+  }
 
   const renderField = (label: string, value: string | boolean, isEditable: boolean = false) => {
     return (
@@ -62,24 +91,23 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
       return
     }
 
-    const subject = encodeURIComponent(`Observación de documentos - ${student.nombres} ${student.apellidoPaterno}`)
-    const body = encodeURIComponent(
-      `Correo remitente: ${senderEmail}\n` +
-      `Correo destinatario: ${recipientEmail}\n` +
+    const asunto = `Observación de documentos - ${student.nombres} ${student.apellidoPaterno}`
+    const cuerpo = `Correo remitente: ${senderEmail}\n` +
       `Documentos en observación: ${selectedObservationDocs.join(', ')}\n\n` +
       `Comentario:\n${observationComment}`
-    )
 
-    window.location.href = `mailto:${recipientEmail}?subject=${subject}&body=${body}`
-    setObservationMessage('Se abrió el cliente de correo para enviar la observación.')
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${recipientEmail}&su=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`
+    window.open(gmailUrl, '_blank')
+    setObservationMessage('Se abrió el cliente de Gmail para enviar la observación.')
     setShowObservationForm(false)
     setSelectedObservationDocs([])
     setObservationComment('')
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm overflow-y-auto py-8">
-      <div className="w-full max-w-4xl mx-auto rounded-3xl bg-white shadow-2xl">
+    <>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+      <div className="w-full max-w-5xl mx-auto rounded-3xl bg-white shadow-2xl flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="sticky top-0 flex items-center justify-between border-b border-slate-200 bg-gradient-to-r from-blue-50 to-blue-100 px-8 py-6">
           <div>
@@ -119,9 +147,9 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
         </div>
 
         {/* Content */}
-        <div className="p-8 max-h-[70vh] overflow-y-auto">
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {activeTab === 'personal' && (
-            <div className="space-y-8">
+            <div className="space-y-6">
               {/* Resumen Rápido */}
               <div>
                 <h3 className="text-lg font-semibold text-slate-900 mb-4">Resumen Rápido</h3>
@@ -361,10 +389,16 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
                     <div className="flex items-center gap-2 ml-4">
                       {doc.uploaded ? (
                         <>
-                          <button className="p-2 rounded-lg hover:bg-green-200 transition text-green-700" aria-label="Ver documento">
+                          <button 
+                            onClick={() => handleViewOrDownload(doc.url!)}
+                            className="p-2 rounded-lg hover:bg-green-200 transition text-green-700" 
+                            aria-label="Ver documento">
                             <Eye size={18} />
                           </button>
-                          <button className="p-2 rounded-lg hover:bg-green-200 transition text-green-700" aria-label="Descargar documento">
+                          <button 
+                            onClick={() => handleViewOrDownload(doc.url!, true)}
+                            className="p-2 rounded-lg hover:bg-green-200 transition text-green-700" 
+                            aria-label="Descargar documento">
                             <Download size={18} />
                           </button>
                         </>
@@ -389,7 +423,26 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
         </div>
 
         {/* Footer */}
-        <div className="border-t border-slate-200 bg-slate-50 px-8 py-4 flex justify-end gap-3 rounded-b-3xl">
+        <div className="border-t border-slate-200 bg-slate-50 px-8 py-4 flex justify-between items-center rounded-b-3xl">
+          <div>
+            {student.estadoRegistro === 'Pendiente' && (
+              <button
+                onClick={async () => {
+                  try {
+                    await cambiarEstadoPostulante(student.id, 'Matriculado')
+                    alert('Matrícula aprobada correctamente')
+                    onClose()
+                  } catch (error) {
+                    alert('Error al aprobar matrícula')
+                    console.error(error)
+                  }
+                }}
+                className="px-6 py-2 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 transition"
+              >
+                Aprobar Matrícula
+              </button>
+            )}
+          </div>
           <button
             onClick={onClose}
             className="px-6 py-2 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-white transition"
@@ -399,5 +452,37 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
         </div>
       </div>
     </div>
+
+    {/* Sub-modal de Previsualización Interna */}
+    {/* Sub-modal de Previsualización Interna */}
+    {previewUrl && (() => {
+      const isPdf = previewUrl.toLowerCase().endsWith('.pdf');
+      const cleanImageUrl = isPdf ? previewUrl.replace(/\.pdf$/i, '.png') : previewUrl;
+
+      return (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/90 p-4 backdrop-blur-md transition-all">
+          <div className="relative w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+            <div className="flex justify-between items-center p-4 border-b border-slate-200 bg-slate-50">
+              <h3 className="font-semibold text-slate-800">Vista Previa de Documento</h3>
+              <button
+                onClick={() => setPreviewUrl(null)}
+                className="p-2 text-slate-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-100 flex items-center justify-center overflow-auto min-h-[50vh]">
+              <img
+                src={cleanImageUrl}
+                className="max-w-full max-h-[75vh] object-contain mx-auto rounded-lg shadow-sm"
+                alt="Vista previa"
+                onError={(e) => console.error("Error cargando la vista previa del archivo:", e)}
+              />
+            </div>
+          </div>
+        </div>
+      );
+    })()}
+  </>
   )
 }

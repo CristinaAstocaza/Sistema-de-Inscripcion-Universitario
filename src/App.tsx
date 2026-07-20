@@ -9,7 +9,9 @@ import AdminDashboard from './components/AdminDashboard'
 import LoginModal from './components/LoginModal'
 import VerificationPage from './components/VerificationPage'
 import CarnetPDF from './components/CarnetPDF'
-import { loginAdmin, registrarPostulante, saveToken, removeToken, type PostulanteRegistroPayload } from './api'
+import MatriculaPaso1 from './components/MatriculaPaso1'
+import FormularioDatosPaso2 from './components/FormularioDatosPaso2'
+import { loginAdmin, registrarPostulante, subirDocumento, saveToken, removeToken, type PostulanteRegistroPayload } from './api'
 import logoUnica from './assets/logo-unica.png'
 
 export type FormData = {
@@ -22,6 +24,8 @@ export type FormData = {
   sexo: string
   estadoCivil: string
   numeroHijos: string
+  isBiometricVerified?: boolean
+  consentimientoLey29733?: boolean
   foto: string
   procedencia: string
   paisNacimiento: string
@@ -89,12 +93,12 @@ const initialForm: FormData = {
   tipoDocumento: 'DNI',
   nroDocumento: '',
   fechaNacimiento: '',
-  sexo: 'No especifica',
+  sexo: '',
   estadoCivil: 'Soltero',
   numeroHijos: '0',
   foto: '',
   procedencia: '',
-  paisNacimiento: '',
+  paisNacimiento: 'Perú',
   departamentoNacimiento: '',
   provinciaNacimiento: '',
   distritoNacimiento: '',
@@ -121,8 +125,8 @@ const initialForm: FormData = {
   departamentoEstudio: '',
   provinciaEstudio: '',
   institucionEducativa: '',
-  periodoInicio: '2020',
-  periodoFin: '2024',
+  periodoInicio: '2015',
+  periodoFin: '2020',
   discapacidad: 'Ninguna',
   discapacidadDetalle: '',
   preparacionUniversitaria: '',
@@ -137,18 +141,22 @@ const initialForm: FormData = {
   declaracionAntecedentes: '',
   declaracionVeracidad: '',
   aceptaTerminos: false,
+  consentimientoLey29733: false,
   educacionExtranjeroEsp: '',
   proceso: '2026-2- PROCESO DE ADMISION 2026-1 ORDINARIO, VICTIMAS DE TERRORISMO',
   modalidad: 'ORDINARIO, VICTIMAS DE TERRORISMO',
   pagoValidado: false,
+  isBiometricVerified: false,
 }
 
-// Bypass temporal de desarrollo: entra al panel admin sin login.
-const DEV_ADMIN_BYPASS = true
-//eliminar luego
+import ValidacionMovil from './components/ValidacionMovil'
 
 function App() {
-  const [step, setStep] = useState<'registro' | 'ficha' | 'verificacion' | 'success'>('registro')
+
+  if (window.location.pathname === '/validar-movil') {
+    return <ValidacionMovil />
+  }
+  const [step, setStep] = useState<'registro' | 'ficha' | 'success'>('registro
   const [isAdmin, setIsAdmin] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
   const [loginError, setLoginError] = useState('')
@@ -166,6 +174,30 @@ function App() {
   const [payments, setPayments] = useState<PaymentItem[]>([])
   const [form, setForm] = useState<FormData>(initialForm)
 
+  const [identidadValidada, setIdentidadValidada] = useState(false)
+  const [showSeguridadModal, setShowSeguridadModal] = useState(false)
+  const [dniEstudiante, setDniEstudiante] = useState('')
+
+  const manejarExitoSeguridad = (dniAprobado: string, datosExtraidos?: any) => {
+    setDniEstudiante(dniAprobado)
+    handleInput('nroDocumento', dniAprobado)
+    if (datosExtraidos) {
+      if (datosExtraidos.nombres) handleInput('nombres', datosExtraidos.nombres)
+      if (datosExtraidos.apellido_paterno) handleInput('apellidoPaterno', datosExtraidos.apellido_paterno)
+      if (datosExtraidos.apellido_materno) handleInput('apellidoMaterno', datosExtraidos.apellido_materno)
+      if (datosExtraidos.sexo) handleInput('sexo', datosExtraidos.sexo === 'M' ? 'Masculino' : (datosExtraidos.sexo === 'F' ? 'Femenino' : 'No especifica'))
+      if (datosExtraidos.fecha_nacimiento) handleInput('fechaNacimiento', datosExtraidos.fecha_nacimiento)
+      if (datosExtraidos.estado_civil) {
+        const estCivil = datosExtraidos.estado_civil.charAt(0).toUpperCase() + datosExtraidos.estado_civil.slice(1);
+        handleInput('estadoCivil', estCivil);
+      }
+      handleInput('isBiometricVerified', true)
+    }
+    setIdentidadValidada(true)
+    setShowSeguridadModal(false)
+    setStep('ficha') // Ir a la ficha personalizada
+  }
+
   const montoRequerido = useMemo(() => {
     if (selectedColegio === 'Particular') return 550;
     if (selectedColegio === 'Víctimas de terrorismo') return 40;
@@ -173,15 +205,9 @@ function App() {
   }, [selectedColegio]);
 
   const paymentTotal = useMemo(() => payments.reduce((sum, item) => sum + Number(item.monto || 0), 0), [payments])
-  const paymentValidated = paymentTotal >= montoRequerido
+  const paymentValidated = form.pagoValidado
 
   useEffect(() => {
-    if (DEV_ADMIN_BYPASS) {
-      saveToken('dev-admin-token')
-      setIsAdmin(true)
-      return
-    }
-
     const params = new URLSearchParams(window.location.search)
     if (params.get('admin') === 'true') {
       setShowLoginModal(true)
@@ -220,15 +246,7 @@ function App() {
     }))
   }
 
-  const addPayment = () => {
-    if (!newPayment.operacion || !newPayment.monto || !newPayment.fecha) return
-    setPayments((current) => [...current, newPayment])
-    setNewPayment({ tipo: pagoOptions[0], operacion: '', monto: '', fecha: '' })
-  }
 
-  const removePayment = (index: number) => {
-    setPayments((current) => current.filter((_, idx) => idx !== index))
-  }
 
   const markPaymentValid = () => {
     setForm((current) => ({ ...current, pagoValidado: true }))
@@ -239,7 +257,24 @@ function App() {
     })
   }
 
-  const finishRegistration = async () => {
+  const handleIrFicha = () => {
+    if (!form.nroDocumento) {
+      toast.error('Debe ingresar su número de documento (DNI)', { position: 'top-center' })
+      return
+    }
+    if (!paymentValidated) {
+      toast.error('Debe validar el pago correspondiente', { position: 'top-center' })
+      return
+    }
+    
+    if (!identidadValidada) {
+      setShowSeguridadModal(true)
+    } else {
+      setStep('ficha')
+    }
+  }
+
+  const finishRegistration = async (files: Record<string, File>) => {
     if (!form.aceptaTerminos || !paymentValidated) {
       toast.error('Debe aceptar los términos y validar el pago para continuar.', { position: 'top-center' })
       return
@@ -312,6 +347,25 @@ function App() {
       }
       const created = await registrarPostulante(payload)
       setRegisteredPostulanteId(created.id)
+
+      // Subir los documentos
+      if (files) {
+        toast.loading('Subiendo documentos...', { id: 'upload-docs' })
+        const docTypes = ['DNI', 'declaracion_veracidad', 'certificado_estudios', 'declaracion_antecedentes', 'compromiso_estudios', 'foto_fotocheck']
+        
+        for (const type of docTypes) {
+          if (files[type]) {
+            try {
+              await subirDocumento(created.id, type, files[type])
+            } catch (err) {
+              console.error(`Error subiendo ${type}:`, err)
+              toast.error(`Hubo un error subiendo el documento: ${type}`, { id: 'upload-docs' })
+            }
+          }
+        }
+        toast.success('¡Documentos subidos con éxito!', { id: 'upload-docs' })
+      }
+
       setStep('success')
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'Error al registrar la inscripción'
@@ -411,55 +465,27 @@ function App() {
             </header>
 
             {step === 'registro' && (
-              <div className="grid gap-6 xl:grid-cols-[1.3fr_0.7fr]">
-                <RegistrationForm
-                  form={form}
-                  onChange={handleInput}
-                  onContinue={() => setStep('ficha')}
-                  selectedColegio={selectedColegio}
-                  setSelectedColegio={setSelectedColegio}
-                  onOpenPayment={() => setShowPaymentModal(true)}
-                  paymentValidated={paymentValidated}
-                  montoRequerido={montoRequerido}
-                />
-
-                <aside className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-300/20 ring-1 ring-slate-200">
-                  <p className="text-sm uppercase tracking-[0.24em] text-slate-500">Información importante</p>
-                  <h3 className="mt-3 text-2xl font-semibold text-slate-900">Valida tus datos y archivos</h3>
-                  <p className="mt-4 text-sm leading-6 text-slate-600">
-                    Esta revisión te ayuda a confirmar si los datos o documentos que cargaste tienen alguna observación.
-                    No se trata del pago en esta etapa, sino de la calidad y corrección de tu información y archivos.
-                  </p>
-
-                  <div className="mt-5 space-y-4 rounded-3xl border border-amber-100 bg-amber-50 p-5">
-                    <p className="text-sm font-semibold text-amber-900">Observaciones posibles</p>
-                    <ul className="mt-3 space-y-2 text-sm text-amber-800">
-                      <li>Documento mal escaneado</li>
-                      <li>Archivo incompleto</li>
-                      <li>Datos personales incorrectos</li>
-                      <li>Información inconsistente</li>
-                    </ul>
-                  </div>
-
-                  <div className="mt-6 space-y-3 rounded-3xl border border-slate-200 bg-white p-5">
-                    <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">Siguiente paso</p>
-                    <p className="text-sm text-slate-600">
-                      Si sospechas de algún error en tus datos o archivos, ve a la página de verificación y solicita el código de consulta.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setStep('verificacion')}
-                      className="inline-flex w-full items-center justify-center rounded-2xl bg-sky-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-700"
-                    >
-                      Consultar estado de validación
-                    </button>
-                  </div>
-                </aside>
-              </div>
+              <RegistrationForm
+                form={form}
+                onChange={handleInput}
+                onContinue={handleIrFicha}
+                selectedColegio={selectedColegio}
+                setSelectedColegio={setSelectedColegio}
+                onOpenPayment={() => setShowPaymentModal(true)}
+                paymentValidated={paymentValidated}
+                montoRequerido={montoRequerido}
+              />
             )}
 
+            <MatriculaPaso1 
+              isOpen={showSeguridadModal} 
+              dniInicial={form.nroDocumento}
+              onSuccess={manejarExitoSeguridad} 
+              onClose={() => setShowSeguridadModal(false)}
+            />
+
             {step === 'ficha' && (
-              <ApplicationForm
+              <ApplicationForm 
                 form={form}
                 edad={edad}
                 onChange={handleInput}
@@ -506,14 +532,12 @@ function App() {
           <PaymentModal
             visible={showPaymentModal}
             onClose={() => setShowPaymentModal(false)}
-            newPayment={newPayment}
-            setNewPayment={setNewPayment}
             payments={payments}
-            addPayment={addPayment}
-            paymentTotal={paymentTotal}
             requiredTotal={montoRequerido}
-            onValidatePayment={markPaymentValid}
-            onRemovePayment={removePayment}
+            onSave={(localPayments) => {
+              setPayments(localPayments)
+              markPaymentValid()
+            }}
           />
         </div>
       )}
@@ -547,15 +571,6 @@ function App() {
         </div>
       </div>
 
-      {/* Botón flotante para probar PDF sin llenar datos */}
-      {step !== 'success' && (
-        <button
-          onClick={generatePDF}
-          className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white shadow-xl hover:bg-slate-800 transition"
-        >
-          📄 Probar PDF
-        </button>
-      )}
     </>
   )
 }

@@ -102,6 +102,12 @@ def obtener_postulante_por_id(db: Session, postulante_id: int) -> Postulante:
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Postulante con id {postulante_id} no encontrado",
         )
+    total_pagado = sum(pago.monto for pago in postulante.pagos) if postulante.pagos else 0
+    pago_es_valido = total_pagado >= 400
+    if postulante.pago_validado != pago_es_valido:
+        postulante.pago_validado = pago_es_valido
+        db.add(postulante)
+        db.commit()
     return postulante
 
 
@@ -148,7 +154,15 @@ def listar_postulantes(
     if escuela_profesional and escuela_profesional != "todos":
         query = query.filter(Postulante.escuela_profesional == escuela_profesional)
 
-    return query.order_by(Postulante.created_at.desc()).offset(skip).limit(limit).all()
+    postulantes = query.order_by(Postulante.created_at.desc()).offset(skip).limit(limit).all()
+    for p in postulantes:
+        total_pagado = sum(pago.monto for pago in p.pagos) if p.pagos else 0
+        pago_es_valido = total_pagado >= 400
+        if p.pago_validado != pago_es_valido:
+            p.pago_validado = pago_es_valido
+            db.add(p)
+    db.commit()
+    return postulantes
 
 
 def cambiar_estado_postulante(

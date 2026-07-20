@@ -44,6 +44,7 @@ class DocumentoOut(BaseModel):
     id: int
     tipo_documento: str
     nombre_archivo: str
+    ruta_archivo: str
     created_at: datetime
     model_config = {"from_attributes": True}
 

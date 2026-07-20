@@ -15,6 +15,7 @@ class DocumentoOut(BaseModel):
     postulante_id: int
     tipo_documento: str
     nombre_archivo: str
+    ruta_archivo: str
     model_config = {"from_attributes": True}
 
 
@@ -35,7 +36,15 @@ async def subir_documento(
     tipo_documento puede ser: DNI, certificado_estudios, compromiso_estudios,
     declaracion_antecedentes, declaracion_veracidad
     """
-    nombre_archivo, ruta = await save_upload_file(file, postulante_id, tipo_documento)
+    from app.models.postulante import Postulante
+    postulante = db.query(Postulante).filter(Postulante.id == postulante_id).first()
+    if not postulante:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Postulante {postulante_id} no encontrado"
+        )
+
+    nombre_archivo, ruta = await save_upload_file(file, postulante.nro_documento, tipo_documento)
 
     # Eliminar documento anterior del mismo tipo si existe
     doc_anterior = db.query(Documento).filter(
