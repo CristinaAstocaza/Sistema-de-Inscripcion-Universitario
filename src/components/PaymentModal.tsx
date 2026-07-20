@@ -59,6 +59,24 @@ export default function PaymentModal({
       toast.error('Complete todos los campos del comprobante', { position: 'top-center' })
       return
     }
+
+    if (localPayments.some(p => p.operacion === localNewPayment.operacion)) {
+      toast.error('El número de operación ya ha sido ingresado', { position: 'top-center' })
+      return
+    }
+
+    // Usar la fecha actual en la zona local, ajustando para evitar problemas de UTC
+    const today = new Date();
+    // Obtener YYYY-MM-DD local
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    const localTodayStr = `${yyyy}-${mm}-${dd}`;
+
+    if (localNewPayment.fecha > localTodayStr) {
+      toast.error('La fecha del comprobante no puede ser mayor a hoy', { position: 'top-center' })
+      return
+    }
     
     const newMonto = parseFloat(localNewPayment.monto)
     if (isNaN(newMonto) || newMonto <= 0) {
@@ -95,6 +113,13 @@ export default function PaymentModal({
     onSave(localPayments)
     onClose()
   }
+
+  // Obtener fecha actual en formato YYYY-MM-DD para el atributo max del input
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const localTodayStr = `${yyyy}-${mm}-${dd}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-4 py-6">
@@ -160,6 +185,7 @@ export default function PaymentModal({
             Fecha
             <input
               type="date"
+              max={localTodayStr}
               value={localNewPayment.fecha}
               onChange={(event) => setLocalNewPayment({ ...localNewPayment, fecha: event.target.value })}
               className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"

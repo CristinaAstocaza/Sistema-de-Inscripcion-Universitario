@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
-from sqlalchemy import String, Integer, ForeignKey, DateTime, func
+from sqlalchemy import String, Integer, ForeignKey, DateTime, func, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 import enum
@@ -33,6 +33,8 @@ class Documento(Base):
     nombre_archivo: Mapped[str] = mapped_column(String(300), nullable=False)
     ruta_archivo: Mapped[str] = mapped_column(String(500), nullable=False)
     content_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    estado_documento: Mapped[str] = mapped_column(String(50), default="Pendiente", nullable=False)
+    observacion: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

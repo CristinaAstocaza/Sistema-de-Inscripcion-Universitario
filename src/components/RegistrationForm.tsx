@@ -104,7 +104,18 @@ export default function RegistrationForm({
             Modalidad de admisión
             <select
               value={form.modalidad}
-              onChange={(event) => onChange('modalidad', event.target.value)}
+              onChange={(event) => {
+                const newModalidad = event.target.value
+                onChange('modalidad', newModalidad)
+                
+                let newProceso = '2026-2- PROCESO DE ADMISION 2026-1 ORDINARIO, VICTIMAS DE TERRORISMO'
+                if (newModalidad === 'TITULADO Y GRADUADO') newProceso = '2026-2- PROCESO DE ADMISION 2026-1 TITULADO Y GRADUADO'
+                else if (newModalidad === 'PERSONA CON DISCAPACIDAD') newProceso = '2026-2- PROCESO DE ADMISION 2026-1 PERSONA CON DISCAPACIDAD'
+                else if (newModalidad === 'DEPORTISTA DESTACADO') newProceso = '2026-2- PROCESO DE ADMISIÓN 2026-1 DEPORTISTA DESTACADO'
+                else if (newModalidad === '1 Y 2 PUESTO') newProceso = '2026-2-PROCESO DE ADMISIÓN 2026-1 1 Y 2 PUESTO'
+                
+                onChange('proceso', newProceso)
+              }}
               className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
             >
               <option>ORDINARIO, VICTIMAS DE TERRORISMO</option>

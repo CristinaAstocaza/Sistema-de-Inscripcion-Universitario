@@ -55,10 +55,12 @@ async def save_upload_file(
     extension = Path(file.filename).suffix.lower()
     unique_name = f"{tipo_documento}_{uuid.uuid4().hex[:8]}"
 
-    # Determinar resource_type para Cloudinary (usamos 'image' para PDFs para permitir preview)
-    resource_type = "image" if file.content_type == "application/pdf" else "auto"
+    # PDFs se suben como "raw" para que Cloudinary los sirva de forma pública sin autenticación.
+    # Imágenes se suben como "image" (auto comprimidas).
+    is_pdf = file.content_type == "application/pdf"
+    resource_type = "raw" if is_pdf else "auto"
 
-    # Compresión de imágenes
+    # Compresión de imágenes (solo para no-PDFs)
     if file.content_type.startswith("image/"):
         try:
             img = Image.open(io.BytesIO(content))
@@ -93,7 +95,8 @@ async def save_upload_file(
                 folder=f"matriculas_biometria/{postulante_nro_documento}",
                 public_id=unique_name,
                 resource_type=resource_type,
-                overwrite=True
+                overwrite=True,
+                access_mode="public"   # Forzar acceso público
             )
             
         result = await loop.run_in_executor(None, upload_to_cloudinary)
@@ -111,3 +114,66 @@ async def save_upload_file(
 def get_file_path(ruta_relativa: str) -> Path:
     """Retorna la ruta absoluta de un archivo."""
     return Path(settings.uploads_dir) / ruta_relativa
+
+import base64
+
+async def save_base64_image(base64_str: str, postulante_nro_documento: str, tipo_documento: str) -> str:
+    """Guarda una imagen en base64 en Cloudinary de forma asíncrona y devuelve la URL segura."""
+    # Eliminar prefijo de base64 si existe (data:image/png;base64,...)
+    if "," in base64_str:
+        base64_str = base64_str.split(",")[1]
+    
+    content = base64.b64decode(base64_str)
+    unique_name = f"{tipo_documento}_{uuid.uuid4().hex[:8]}"
+
+    import asyncio
+    loop = asyncio.get_running_loop()
+    
+    def upload_to_cloudinary():
+        return cloudinary.uploader.upload(
+            content,
+            folder=f"matriculas_biometria/{postulante_nro_documento}",
+            public_id=unique_name,
+            resource_type="image",
+            overwrite=True
+        )
+        
+    try:
+        result = await loop.run_in_executor(None, upload_to_cloudinary)
+        return result.get("secure_url")
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error al subir imagen base64 a Cloudinary: {str(e)}"
+        )
+
+def delete_from_cloudinary(url: str):
+    """Elimina un archivo de Cloudinary basándose en su URL."""
+    if not url or "cloudinary.com" not in url:
+        return
+    try:
+        # Detectar si es raw (PDF) o image
+        if "/raw/upload/" in url:
+            resource_type = "raw"
+            parts = url.split("/raw/upload/")
+        else:
+            resource_type = "image"
+            parts = url.split("/upload/")
+
+        if len(parts) > 1:
+            path_with_version = parts[1]
+            path_parts = path_with_version.split("/")
+            if path_parts[0].startswith("v") and path_parts[0][1:].isdigit():
+                public_id_with_ext = "/".join(path_parts[1:])
+            else:
+                public_id_with_ext = "/".join(path_parts)
+            
+            # Para raw, conservar la extensión en el public_id
+            if resource_type == "raw":
+                public_id = public_id_with_ext  # raw necesita extensión
+            else:
+                public_id = public_id_with_ext.rsplit(".", 1)[0]
+            
+            cloudinary.uploader.destroy(public_id, resource_type=resource_type)
+    except Exception as e:
+        print(f"Error al eliminar de Cloudinary {url}: {e}")

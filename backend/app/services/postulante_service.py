@@ -5,9 +5,10 @@ from app.models.postulante import Postulante
 from app.models.familiar import Familiar
 from app.models.pago import Pago
 from app.schemas.postulante import PostulanteCreate
+from app.utils.file_handler import save_base64_image
 
 
-def crear_postulante(db: Session, data: PostulanteCreate) -> Postulante:
+async def crear_postulante(db: Session, data: PostulanteCreate) -> Postulante:
     """
     Crea un nuevo postulante en la BD junto con su familiar (si aplica).
     Equivalente a @Transactional en Spring — si algo falla, hace rollback.
@@ -70,8 +71,18 @@ def crear_postulante(db: Session, data: PostulanteCreate) -> Postulante:
         medio_difusion_especifico=data.medio_difusion_especifico,
         acepta_terminos=data.acepta_terminos,
         estado_registro="Pendiente",
-        pago_validado=False,
     )
+
+    if data.foto:
+        if data.foto.startswith("data:image") or len(data.foto) > 500:
+            try:
+                foto_url = await save_base64_image(data.foto, data.nro_documento, "foto_perfil")
+                postulante.foto = foto_url
+            except Exception as e:
+                print(f"Advertencia: No se pudo subir la foto de perfil - {e}")
+                postulante.foto = data.foto
+        else:
+            postulante.foto = data.foto
 
     db.add(postulante)
     db.flush()  # Obtenemos el ID sin hacer commit aún
@@ -89,6 +100,106 @@ def crear_postulante(db: Session, data: PostulanteCreate) -> Postulante:
             correo=data.familiar_correo,
         )
         db.add(familiar)
+
+    db.commit()
+    db.refresh(postulante)
+    return postulante
+
+
+async def actualizar_postulante(db: Session, postulante_id: int, data: PostulanteCreate) -> Postulante:
+    """
+    Actualiza la información de un postulante existente.
+    """
+    postulante = db.query(Postulante).filter(Postulante.id == postulante_id).first()
+    if not postulante:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Postulante con id {postulante_id} no encontrado",
+        )
+
+    # Actualizar campos
+    postulante.nombres = data.nombres
+    postulante.apellido_paterno = data.apellido_paterno
+    postulante.apellido_materno = data.apellido_materno
+    postulante.tipo_documento = data.tipo_documento
+    postulante.fecha_nacimiento = data.fecha_nacimiento
+    postulante.sexo = data.sexo
+    postulante.estado_civil = data.estado_civil
+    postulante.numero_hijos = data.numero_hijos
+    postulante.procedencia = data.procedencia
+    postulante.pais_nacimiento = data.pais_nacimiento
+    postulante.departamento_nacimiento = data.departamento_nacimiento
+    postulante.provincia_nacimiento = data.provincia_nacimiento
+    postulante.distrito_nacimiento = data.distrito_nacimiento
+    postulante.departamento_domicilio = data.departamento_domicilio
+    postulante.provincia_domicilio = data.provincia_domicilio
+    postulante.distrito_domicilio = data.distrito_domicilio
+    postulante.direccion = data.direccion
+    postulante.correo = data.correo
+    postulante.telefono1 = data.telefono1
+    postulante.telefono2 = data.telefono2
+    postulante.trabaja = data.trabaja
+    postulante.ocupacion = data.ocupacion
+    postulante.condicion_laboral = data.condicion_laboral
+    postulante.institucion_empresa = data.institucion_empresa
+    postulante.proceso = data.proceso
+    postulante.modalidad = data.modalidad
+    postulante.area_academica = data.area_academica
+    postulante.escuela_profesional = data.escuela_profesional
+    postulante.programa_academico = data.programa_academico
+    postulante.tipo_educacion = data.tipo_educacion
+    postulante.educacion_extranjero_esp = data.educacion_extranjero_esp
+    postulante.estudios_concluidos = data.estudios_concluidos
+    postulante.departamento_estudio = data.departamento_estudio
+    postulante.provincia_estudio = data.provincia_estudio
+    postulante.institucion_educativa = data.institucion_educativa
+    postulante.periodo_inicio = data.periodo_inicio
+    postulante.periodo_fin = data.periodo_fin
+    postulante.discapacidad = data.discapacidad
+    postulante.discapacidad_detalle = data.discapacidad_detalle
+    postulante.preparacion_universitaria = data.preparacion_universitaria
+    postulante.medio_difusion = data.medio_difusion
+    postulante.medio_difusion_especifico = data.medio_difusion_especifico
+    postulante.acepta_terminos = data.acepta_terminos
+
+    if data.foto:
+        if data.foto != postulante.foto:
+            if data.foto.startswith("data:image") or len(data.foto) > 500:
+                try:
+                    foto_url = await save_base64_image(data.foto, postulante.nro_documento, "foto_perfil")
+                    postulante.foto = foto_url
+                except Exception as e:
+                    print(f"Advertencia: No se pudo subir la foto de perfil en actualizar - {e}")
+                    postulante.foto = data.foto
+            else:
+                postulante.foto = data.foto
+
+    # Actualizar o crear familiar
+    if data.familiar_tipo and data.familiar_tipo != "Ninguno" and data.familiar_nombre:
+        if postulante.familiares:
+            familiar = postulante.familiares[0]
+            familiar.tipo_familiar = data.familiar_tipo
+            familiar.nombre = data.familiar_nombre
+            familiar.relacion = data.familiar_relacion
+            familiar.ocupacion = data.familiar_ocupacion
+            familiar.centro_laboral = data.familiar_centro
+            familiar.telefono = data.familiar_telefono
+            familiar.correo = data.familiar_correo
+        else:
+            familiar = Familiar(
+                postulante_id=postulante.id,
+                tipo_familiar=data.familiar_tipo,
+                nombre=data.familiar_nombre,
+                relacion=data.familiar_relacion,
+                ocupacion=data.familiar_ocupacion,
+                centro_laboral=data.familiar_centro,
+                telefono=data.familiar_telefono,
+                correo=data.familiar_correo,
+            )
+            db.add(familiar)
+    elif postulante.familiares:
+        for f in postulante.familiares:
+            db.delete(f)
 
     db.commit()
     db.refresh(postulante)
@@ -161,6 +272,8 @@ def listar_postulantes(
         if p.pago_validado != pago_es_valido:
             p.pago_validado = pago_es_valido
             db.add(p)
+        # Calcular si tiene observaciones
+        p.tiene_observaciones = any(doc.estado_documento.lower() == "observado" for doc in p.documentos) if p.documentos else False
     db.commit()
     return postulantes
 

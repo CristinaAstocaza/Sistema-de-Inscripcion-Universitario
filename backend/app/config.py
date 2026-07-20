@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     # Google Generative AI
     google_api_key: str
 
+    # Correo Electrónico SMTP
+    smtp_server: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+
     class Config:
         env_file = ".env"
 

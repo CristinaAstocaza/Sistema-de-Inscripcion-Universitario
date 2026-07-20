@@ -2,9 +2,11 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.schemas.postulante import PostulanteOut, PostulanteListItem
+from app.schemas.postulante import PostulanteOut, PostulanteListItem, ObservacionDocumentosRequest
 from app.services import postulante_service
 from app.utils.security import get_current_admin
+from app.utils.email import enviar_correo_observacion
+from fastapi import HTTPException
 
 router = APIRouter(prefix="/admin", tags=["Administración"], dependencies=[Depends(get_current_admin)])
 
@@ -74,3 +76,48 @@ def cambiar_estado(
 def validar_pago(postulante_id: int, db: Session = Depends(get_db)):
     """Marca el pago del postulante como validado y su estado como Completo."""
     return postulante_service.validar_pago_postulante(db, postulante_id)
+
+
+@router.post(
+    "/postulantes/{postulante_id}/observar-documentos",
+    summary="Registrar observación en documentos y enviar correo (requiere JWT)"
+)
+def observar_documentos(
+    postulante_id: int,
+    req: ObservacionDocumentosRequest,
+    db: Session = Depends(get_db)
+):
+    """Marca documentos específicos como 'Observado', guarda el comentario y envía un correo al postulante."""
+    postulante = postulante_service.obtener_postulante_por_id(db, postulante_id)
+    if not postulante:
+        raise HTTPException(status_code=404, detail="Postulante no encontrado")
+
+    docs_observados = []
+    
+    # 1. Actualizar estado en la BD para cada documento enviado en el request
+    for doc in postulante.documentos:
+        # req.documentos tiene el nombre amigable (ej. "Documento Nacional de Identidad (DNI)") o el tipo.
+        # En el frontend, el array "documentos" de requeridos usa "label" como "name" (ej. "Documento Nacional de Identidad (DNI)").
+        # Mapeemos basándonos en el label esperado del frontend o ajustemos esto.
+        # En StudentDetailModal: doc.name es "Documento Nacional de Identidad (DNI)".
+        # Es mejor que el frontend nos envíe el tipo_documento real (ej. "DNI"), 
+        # pero asumamos que el frontend enviará el "tipo_documento" directamente si lo cambiamos.
+        # Cambiaremos el frontend para que envíe `doc.type` en lugar de `doc.name`.
+        if doc.tipo_documento in req.documentos:
+            doc.estado_documento = "observado"
+            doc.observacion = req.comentario
+            docs_observados.append(doc.tipo_documento)
+            
+    if not docs_observados:
+        raise HTTPException(status_code=400, detail="No se encontraron documentos válidos para observar.")
+
+    postulante.estado_registro = "Observado"
+    db.commit()
+
+    # 2. Enviar correo
+    if postulante.correo:
+        nombres_completos = f"{postulante.nombres} {postulante.apellido_paterno}"
+        docs_str = ", ".join(docs_observados)
+        enviar_correo_observacion(postulante.correo, nombres_completos, docs_str, req.comentario)
+
+    return {"message": "Observación registrada y correo enviado correctamente."}

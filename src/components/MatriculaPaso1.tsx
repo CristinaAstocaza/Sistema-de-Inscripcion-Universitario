@@ -11,8 +11,8 @@ interface MatriculaPaso1Props {
 }
 
 // CONSTANTE PARA LA RED LOCAL
-// Puedes editarla aquí o agregar VITE_LOCAL_IP en un archivo .env en el frontend
-const LOCAL_IP = import.meta.env.VITE_LOCAL_IP || '10.70.74.122';
+const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+const LOCAL_IP = import.meta.env.VITE_LOCAL_IP || (hostname === 'localhost' ? '192.168.18.234' : hostname);
 
 export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose }: MatriculaPaso1Props) {
   const [dni, setDni] = useState(dniInicial || '');
@@ -51,11 +51,11 @@ export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose 
 
   // Manejar el polling cuando se tiene un ID de sesión
   useEffect(() => {
-    if (sesionId && (step === 1 || step === 2)) {
+    if (sesionId && (step === 1 || step === 2 || step === 4)) {
       detenerPolling();
       
       const checkStatus = async () => {
-        const apiUrl = import.meta.env.VITE_API_URL || 'http://10.70.74.122:8000';
+        const apiUrl = import.meta.env.VITE_API_URL || `http://${LOCAL_IP}:8000`;
         try {
           const res = await fetch(`${apiUrl}/api/verificacion/estado/${sesionId}`);
           if (res.ok) {
@@ -69,8 +69,10 @@ export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose 
               toast.success("¡Identidad verificada exitosamente!");
               setTimeout(() => onSuccess(dni, data.datos_extraidos), 2000);
             } else if (estado === 'rechazado') {
-              setMotivoRechazo(data.motivo || "La verificación falló o las imágenes no son válidas.");
-              setStep(4);
+              if (step !== 4) {
+                setMotivoRechazo(data.motivo || "La verificación falló o las imágenes no son válidas.");
+                setStep(4);
+              }
             }
           }
         } catch (e) {
@@ -87,7 +89,7 @@ export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose 
   const iniciarProceso = async () => {
     setLoading(true);
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://10.70.74.122:8000';
+      const apiUrl = import.meta.env.VITE_API_URL || `http://${LOCAL_IP}:8000`;
       const res = await fetch(`${apiUrl}/api/verificacion/iniciar`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -106,14 +108,14 @@ export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose 
 
   if (!isOpen) return null;
 
-  const urlMovil = `http://${LOCAL_IP}:8000/api/verificacion/interfaz-movil?sesion=${sesionId}&dni=${dni}`;
+  const urlMovil = `http://${LOCAL_IP}:8000/api/verificacion/interfaz-movil?dni=${dni}&sesion=${sesionId}`;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
       <div className="w-full max-w-2xl bg-white rounded-xl shadow-2xl border border-gray-100 font-sans relative overflow-hidden my-8">
         
         {/* Botón Cerrar */}
-        {(step === 0 || step === 4) && (
+        {(step === 0 || step === 1 || step === 4) && (
           <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-gray-700">
             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -206,21 +208,24 @@ export default function MatriculaPaso1({ isOpen, dniInicial, onSuccess, onClose 
 
           {/* PASO 4: Rechazado */}
           {step === 4 && (
-            <div className="text-center py-8 space-y-6 animate-fade-in">
+            <div className="text-center py-8 space-y-4 animate-fade-in">
               <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-red-100">
-                <AlertTriangle className="h-10 w-10 text-red-600" />
+                <AlertTriangle className="h-8 w-8 text-red-600" />
               </div>
-              <h3 className="text-2xl font-bold text-gray-900">Verificación Rechazada</h3>
-              <p className="text-gray-600 max-w-md mx-auto px-4 bg-red-50 p-4 rounded-lg border border-red-100">
+              <h3 className="text-xl font-bold text-gray-900">Verificación Rechazada</h3>
+              <p className="text-red-600 max-w-sm mx-auto p-3 bg-red-50 rounded-lg border border-red-100 text-sm">
                 {motivoRechazo}
               </p>
-              <div className="pt-4 flex justify-center gap-4">
-                <button onClick={() => {
-                  setStep(1);
-                  setMotivoRechazo("");
-                }} className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg transition inline-flex items-center gap-2 shadow-md">
-                  <RefreshCw className="h-5 w-5" /> Mostrar QR de nuevo
-                </button>
+              
+              <div className="flex justify-center mt-6">
+                <div className="p-3 bg-white border-2 border-indigo-100 rounded-2xl shadow-sm inline-block flex flex-col items-center max-w-sm">
+                  <QRCodeSVG value={urlMovil} size={160} level="H" />
+                </div>
+              </div>
+              
+              <div className="flex items-center justify-center gap-2 text-gray-500 mt-4">
+                <RefreshCw className="h-4 w-4 animate-spin" />
+                <span className="text-sm font-medium">Esperando nuevo intento desde tu celular...</span>
               </div>
             </div>
           )}

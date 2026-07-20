@@ -3,7 +3,8 @@
  * Maneja autenticación JWT automáticamente.
  */
 
-const BASE_URL = 'http://10.70.74.122:8000'
+const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost'
+const BASE_URL = `http://${hostname}:8000`
 
 const TOKEN_KEY = 'unica_admin_token'
 
@@ -136,6 +137,19 @@ export async function registrarPostulante(data: PostulanteRegistroPayload): Prom
   })
 }
 
+export async function actualizarPostulante(id: number, data: PostulanteRegistroPayload): Promise<PostulanteResponse> {
+  return request<PostulanteResponse>(`/postulantes/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  })
+}
+
+export async function fetchPostulantePorDocumento(nroDocumento: string): Promise<PostulanteResponse> {
+  return request<PostulanteResponse>(`/postulantes/documento/${nroDocumento}`, {
+    method: 'GET'
+  })
+}
+
 // ─── Admin — Lista de postulantes ─────────────────────────────────────────────
 
 export interface StudentListItem {
@@ -149,6 +163,7 @@ export interface StudentListItem {
   escuela_profesional?: string
   pago_validado: boolean
   estado_registro: string
+  tiene_observaciones: boolean
   created_at: string
 }
 
@@ -176,6 +191,17 @@ export async function validarPagoAdmin(postulanteId: number): Promise<Postulante
   return request<PostulanteResponse>(
     `/admin/postulantes/${postulanteId}/validar-pago`,
     { method: 'PATCH' },
+    true
+  )
+}
+
+export async function enviarObservacionDocumentos(
+  postulanteId: number,
+  data: { documentos: string[]; comentario: string }
+): Promise<{ message: string }> {
+  return request<{ message: string }>(
+    `/admin/postulantes/${postulanteId}/observar-documentos`,
+    { method: 'POST', body: JSON.stringify(data) },
     true
   )
 }
@@ -262,4 +288,44 @@ export async function descargarDocumentoAdmin(documentoId: number): Promise<stri
 
 export async function cambiarEstadoPostulante(id: number, estado: string): Promise<PostulanteResponse> {
   return request<PostulanteResponse>(`/admin/postulantes/${id}/estado?estado=${estado}`, { method: 'PATCH' }, true);
+}
+
+export interface ObservacionDocumento {
+  tipo_documento: string
+  observacion: string
+}
+
+export interface EstadoVerificacionOut {
+  dni: string
+  estado_global: string
+  observaciones: ObservacionDocumento[]
+}
+
+export async function verificarEstadoDocumentos(dni: string): Promise<EstadoVerificacionOut> {
+  return request<EstadoVerificacionOut>(`/postulantes/verificar-estado/${dni}`)
+}
+
+export interface SolicitarOtpResponse {
+  success: boolean
+  correo_enmascarado: string
+  mensaje: string
+}
+
+export async function solicitarCodigoVerificacion(dni: string): Promise<SolicitarOtpResponse> {
+  return request<SolicitarOtpResponse>('/otp/solicitar', {
+    method: 'POST',
+    body: JSON.stringify({ dni })
+  })
+}
+
+export interface ValidarOtpResponse {
+  success: boolean
+  mensaje: string
+}
+
+export async function validarCodigoVerificacion(dni: string, codigo: string): Promise<ValidarOtpResponse> {
+  return request<ValidarOtpResponse>('/otp/validar', {
+    method: 'POST',
+    body: JSON.stringify({ dni, codigo })
+  })
 }

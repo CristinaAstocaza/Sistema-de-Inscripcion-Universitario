@@ -3,7 +3,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.documento import Documento
-from app.utils.file_handler import save_upload_file, get_file_path
+from app.utils.file_handler import save_upload_file, get_file_path, delete_from_cloudinary
 from app.utils.security import get_current_admin
 from pydantic import BaseModel
 
@@ -52,6 +52,8 @@ async def subir_documento(
         Documento.tipo_documento == tipo_documento,
     ).first()
     if doc_anterior:
+        if doc_anterior.ruta_archivo.startswith("http"):
+            delete_from_cloudinary(doc_anterior.ruta_archivo)
         db.delete(doc_anterior)
 
     documento = Documento(
@@ -62,6 +64,10 @@ async def subir_documento(
         content_type=file.content_type,
     )
     db.add(documento)
+
+    if postulante.estado_registro == "Observado":
+        postulante.estado_registro = "Pendiente"
+
     db.commit()
     db.refresh(documento)
     return documento
@@ -90,3 +96,26 @@ def descargar_documento(
         filename=doc.nombre_archivo,
         media_type=doc.content_type or "application/octet-stream",
     )
+
+
+@router.delete(
+    "/{documento_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Eliminar un documento del postulante",
+)
+def eliminar_documento(
+    documento_id: int,
+    db: Session = Depends(get_db),
+):
+    """Elimina un documento de un postulante (de la BD y de Cloudinary si aplica)."""
+    doc = db.query(Documento).filter(Documento.id == documento_id).first()
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Documento no encontrado")
+
+    # Eliminar de Cloudinary si es una URL remota
+    if doc.ruta_archivo and doc.ruta_archivo.startswith("http"):
+        delete_from_cloudinary(doc.ruta_archivo)
+
+    db.delete(doc)
+    db.commit()
+    return None

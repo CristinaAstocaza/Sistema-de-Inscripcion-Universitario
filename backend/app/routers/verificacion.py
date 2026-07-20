@@ -155,29 +155,52 @@ async def analizar_biometria(req: VerificacionBiometricaRequest, db: Session = D
         
         # Preparar modelo Gemini
         model = genai.GenerativeModel('gemini-3.1-flash-lite')
-        
-        prompt = """Actúa como un experto en seguridad biométrica y control de identidad para una matrícula universitaria. Analiza tres imágenes de un mismo usuario: Imagen 1 (Selfie), Imagen 2 (Usuario sosteniendo su DNI), e Imagen 3 (Foto clara del DNI Frontal). Evalúa rigurosamente los siguientes puntos:
+        prompt = """Eres un sistema de verificación de identidad biométrica ULTRA-ESTRICTO para matrícula universitaria oficial. Tu ÚNICA misión es detectar si las 3 fotos son válidas para confirmar la identidad de una persona. Aplica TOLERANCIA CERO a cualquier evasión.
 
-1. Consistencia Facial: Verifica que la persona de la Imagen 1 sea la misma de la Imagen 2, y que coincida con la foto impresa en el DNI de la Imagen 3.
+=== FOTO 1: SELFIE FRONTAL ===
+RECHAZAR si cualquiera de estos puntos no se cumple:
+✗ El rostro NO está completamente visible de frente (frente, cejas, ojos, nariz, boca, mentón).
+✗ Hay algo cubriendo cualquier parte de la cara: mano, mascarilla, bufanda, gorra, lentes de sol, objeto o sombra.
+✗ La persona mira hacia un lado o está de perfil.
+✗ Hay más de una persona en la foto.
+✗ El rostro está borroso, muy oscuro o con poca luz.
+✗ La foto fue tomada a una pantalla o es una imagen impresa.
 
-2. Imagen 2 (Prueba de Vida y Posesión): Solo valida la presencia física. Asegúrate de que aparezca el rostro del usuario y que esté sosteniendo un DNI físico real (identificando la silueta, colores y formato general del documento peruano). NO es obligatorio que el texto del DNI sea legible en esta imagen, ya que la cámara frontal suele desenfocar objetos cercanos.
+=== FOTO 2: PERSONA SOSTENIENDO SU DNI ===
+RECHAZAR si cualquiera de estos puntos no se cumple:
+✗ El rostro NO está completamente descubierto y visible (mismas reglas que Foto 1 — CUALQUIER parte del rostro cubierta = RECHAZAR).
+✗ El DNI que sostiene NO es visible en su totalidad o está tapado a medias por dedos, manos u objetos.
+✗ El DNI está completamente oculto detrás de la cara, mano u otro objeto.
+✗ No se puede distinguir que el objeto que sostiene sea un DNI peruano (por silueta, colores o formato).
+✗ La foto fue tomada a una pantalla.
+IMPORTANTE: El texto del DNI en esta foto puede ser borroso — eso es aceptable. Lo que NO es aceptable es que el DNI o el rostro estén tapados parcial o totalmente.
 
-3. Imagen 3 (Validación Estricta OCR): Esta imagen debe ser nítida. Verifica que sea la parte frontal de un DNI peruano. Comprueba que se pueda leer claramente el texto (número de DNI, nombres). Si el DNI es ilegible en esta foto, recházalo.
+=== FOTO 3: DNI SOLO (FRONTAL) ===
+RECHAZAR si cualquiera de estos puntos no se cumple:
+✗ No es la cara frontal de un DNI peruano.
+✗ El número de DNI NO es legible (8 dígitos claramente visibles).
+✗ Los nombres y apellidos NO son legibles.
+✗ Algún dedo, objeto o sombra tapa el número de DNI, nombres o foto del DNI.
+✗ El documento está borroso o tomado desde un ángulo que distorsiona los datos.
+✗ La foto fue tomada a una pantalla o es una fotocopia.
+Extraer con precisión: número de DNI, nombres, apellidos, sexo, fecha de nacimiento y estado civil.
 
-4. Detección de Fraude: Verifica que las fotos sean auténticas tomadas a una persona real y un documento real, no a una pantalla, monitor o papel impreso.
+=== VERIFICACIÓN DE IDENTIDAD ===
+✗ Si la persona de Foto 1 y Foto 2 claramente no son la misma: RECHAZAR.
+✗ Si el rostro en Fotos 1 y 2 claramente no coincide con la foto del DNI en Foto 3: RECHAZAR.
 
-Debes responder ÚNICAMENTE con un objeto JSON válido con la siguiente estructura, sin textos adicionales, sin markdown, ni bloques de código:
+Responde ÚNICAMENTE con un JSON válido, sin markdown ni texto adicional:
 {
   "resultado": "APROBADO" o "RECHAZADO",
-  "motivo": "Explicación clara, breve y amable en español de por qué se rechazó o un mensaje de éxito.",
+  "motivo": "Explicación específica en español: qué foto falló y por qué, o confirmación de éxito.",
   "datos_extraidos": {
-    "dni": "Número extraído",
-    "nombres": "Nombres extraídos",
+    "dni": "Número de 8 dígitos extraído del DNI",
+    "nombres": "Nombres tal como aparecen en el DNI",
     "apellido_paterno": "Apellido paterno",
     "apellido_materno": "Apellido materno",
-    "sexo": "M" o "F",
+    "sexo": "M o F",
     "fecha_nacimiento": "YYYY-MM-DD",
-    "estado_civil": "soltero" o "casado" o "viudo" o "divorciado"
+    "estado_civil": "soltero o casado o viudo o divorciado"
   }
 }"""
 

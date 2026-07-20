@@ -12,18 +12,25 @@ interface StudentDetailModalProps {
 export default function StudentDetailModal({ visible, student, onClose }: StudentDetailModalProps) {
   const [activeTab, setActiveTab] = useState<'personal' | 'documentos'>('personal')
   const [showObservationForm, setShowObservationForm] = useState(false)
-  const [senderEmail, setSenderEmail] = useState('administracion@unica.edu.pe')
-  const [recipientEmail, setRecipientEmail] = useState(student?.correo || '')
   const [selectedObservationDocs, setSelectedObservationDocs] = useState<string[]>([])
   const [observationComment, setObservationComment] = useState('')
   const [observationMessage, setObservationMessage] = useState('')
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [isSendingObs, setIsSendingObs] = useState(false)
+  const [deletingDocId, setDeletingDocId] = useState<number | null>(null)
+  const [localDocs, setLocalDocs] = useState<any[] | undefined>(undefined)
+  const [previewDoc, setPreviewDoc] = useState<{ url: string; name: string } | null>(null)
 
   useEffect(() => {
-    if (student?.correo) {
-      setRecipientEmail(student.correo)
+    if (!visible) {
+      setShowObservationForm(false)
+      setSelectedObservationDocs([])
+      setObservationComment('')
+      setObservationMessage('')
+    } else {
+      // Sincronizar docs locales al abrir el modal
+      setLocalDocs(undefined)
     }
-  }, [student])
+  }, [visible])
 
   if (!visible || !student) return null
 
@@ -35,10 +42,13 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
     { type: 'compromiso_estudios', label: 'Compromiso de Entrega de Certificado' }
   ]
 
+  // Usar docs locales si ya se eliminó algo en esta sesión
+  const docsSource = localDocs !== undefined ? localDocs : (student.documentosBackend || [])
   const documentos = requiredDocTypes.map(req => {
-    const backendDoc = student.documentosBackend?.find((d: any) => d.tipo_documento === req.type)
+    const backendDoc = docsSource.find((d: any) => d.tipo_documento === req.type)
     return {
       id: backendDoc?.id,
+      type: req.type,
       name: req.label,
       uploaded: !!backendDoc,
       file: backendDoc?.nombre_archivo || null,
@@ -46,19 +56,59 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
     }
   })
 
-  const handleViewOrDownload = (url: string | null, download: boolean = false) => {
+  // Descarga un archivo como blob para garantizar nombre y extensión correctos
+  const handleDownload = async (url: string | null, filename: string | null) => {
     if (!url) return
-    if (download) {
+    // Determinar nombre con extensión .pdf garantizada
+    const rawName = filename || 'documento'
+    const safeName = rawName.toLowerCase().endsWith('.pdf') ? rawName : `${rawName}.pdf`
+
+    try {
+      // Fetch como blob: evita restricciones de nombre en Cloudinary
+      const res = await fetch(url)
+      if (!res.ok) throw new Error('No se pudo descargar el archivo')
+      const blob = await res.blob()
+      const blobUrl = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
-      a.href = url
-      // Determinar la extensión (por si es pdf, png, jpg)
-      const extension = url.split('.').pop() || 'pdf'
-      a.download = `documento.${extension}`
+      a.href = blobUrl
+      a.download = safeName
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
-    } else {
-      setPreviewUrl(url)
+      window.URL.revokeObjectURL(blobUrl)
+    } catch {
+      // Fallback: abrir en nueva pestaña si el fetch falla (CORS u otro)
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
+  }
+
+  const handleView = (url: string | null, name: string | null) => {
+    if (!url) return
+    setPreviewDoc({ url, name: name || 'Documento' })
+  }
+
+  const handleDeleteDoc = async (docId: number | undefined) => {
+    if (!docId) return
+    if (!window.confirm('¿Eliminar este documento? Esta acción no se puede deshacer.')) return
+    setDeletingDocId(docId)
+    try {
+      const token = localStorage.getItem('unica_admin_token')
+      const hostname = window.location.hostname
+      const res = await fetch(`http://${hostname}:8000/documentos/${docId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` },
+      })
+      if (!res.ok && res.status !== 204) {
+        const err = await res.json().catch(() => ({ detail: 'Error desconocido' }))
+        throw new Error(err.detail)
+      }
+      // Actualizar estado local quitando el doc eliminado
+      const current = localDocs !== undefined ? localDocs : (student.documentosBackend || [])
+      setLocalDocs(current.filter((d: any) => d.id !== docId))
+    } catch (err: any) {
+      alert(`Error al eliminar: ${err.message}`)
+    } finally {
+      setDeletingDocId(null)
     }
   }
 
@@ -75,33 +125,46 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
     )
   }
 
-  const toggleObservationDoc = (docName: string) => {
+  const toggleObservationDoc = (docType: string) => {
     setSelectedObservationDocs((current) =>
-      current.includes(docName)
-        ? current.filter((item) => item !== docName)
-        : [...current, docName]
+      current.includes(docType)
+        ? current.filter((item) => item !== docType)
+        : [...current, docType]
     )
   }
 
-  const handleObservationSubmit = (e: React.FormEvent) => {
+  const handleObservationSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-
-    if (!recipientEmail.trim() || !observationComment.trim() || selectedObservationDocs.length === 0) {
-      setObservationMessage('Completa el correo del destinatario, selecciona al menos un documento y escribe una observación.')
+    if (selectedObservationDocs.length === 0 || !observationComment.trim()) {
+      setObservationMessage('Selecciona al menos un documento y escribe una observación.')
       return
     }
-
-    const asunto = `Observación de documentos - ${student.nombres} ${student.apellidoPaterno}`
-    const cuerpo = `Correo remitente: ${senderEmail}\n` +
-      `Documentos en observación: ${selectedObservationDocs.join(', ')}\n\n` +
-      `Comentario:\n${observationComment}`
-
-    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${recipientEmail}&su=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`
-    window.open(gmailUrl, '_blank')
-    setObservationMessage('Se abrió el cliente de Gmail para enviar la observación.')
-    setShowObservationForm(false)
-    setSelectedObservationDocs([])
-    setObservationComment('')
+    setIsSendingObs(true)
+    try {
+      const token = localStorage.getItem('unica_admin_token')
+      const hostname = window.location.hostname
+      const BASE_URL = `http://${hostname}:8000`
+      const res = await fetch(`${BASE_URL}/admin/postulantes/${student!.id}/observar-documentos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({
+          documentos: selectedObservationDocs,
+          comentario: observationComment,
+        })
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'Error desconocido' }))
+        throw new Error(err.detail || 'Error al enviar observación')
+      }
+      setObservationMessage('✅ Observación enviada correctamente. Se notificó al estudiante por correo.')
+      setShowObservationForm(false)
+      setSelectedObservationDocs([])
+      setObservationComment('')
+    } catch (err: any) {
+      setObservationMessage(`❌ ${err.message}`)
+    } finally {
+      setIsSendingObs(false)
+    }
   }
 
   return (
@@ -295,49 +358,39 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <h3 className="text-lg font-semibold text-slate-900 mb-0">Documentos Requisitos Obligatorios</h3>
-                <button
-                  type="button"
-                  onClick={() => setShowObservationForm((current) => !current)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 transition"
-                >
-                  <Paperclip size={16} />
-                  Registrar observación
-                </button>
+                {student.estadoRegistro !== 'Matriculado' && student.estadoRegistro !== 'Completo' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowObservationForm((current) => !current)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 transition"
+                  >
+                    <Paperclip size={16} />
+                    Registrar observación
+                  </button>
+                )}
               </div>
 
               {showObservationForm && (
                 <form onSubmit={handleObservationSubmit} className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Correo remitente</label>
-                      <input
-                        type="email"
-                        value={senderEmail}
-                        onChange={(e) => setSenderEmail(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Correo destinatario</label>
-                      <input
-                        type="email"
-                        value={recipientEmail}
-                        onChange={(e) => setRecipientEmail(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                    </div>
-                  </div>
-
                   <div className="space-y-2">
-                    <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Documentos en observación</label>
+                    <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Selecciona los documentos a observar</label>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                       {documentos.map((doc) => (
-                        <label key={doc.name} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+                        <label
+                          key={doc.name}
+                          className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm cursor-pointer transition ${
+                            !doc.uploaded ? 'opacity-40 cursor-not-allowed bg-white border-slate-200' :
+                            selectedObservationDocs.includes(doc.type)
+                              ? 'bg-amber-100 border-amber-400 text-amber-900 font-medium'
+                              : 'bg-white border-slate-200 text-slate-700 hover:border-amber-300'
+                          }`}
+                        >
                           <input
                             type="checkbox"
-                            checked={selectedObservationDocs.includes(doc.name)}
-                            onChange={() => toggleObservationDoc(doc.name)}
+                            className="accent-amber-600"
+                            disabled={!doc.uploaded}
+                            checked={selectedObservationDocs.includes(doc.type)}
+                            onChange={() => doc.uploaded && toggleObservationDoc(doc.type)}
                           />
                           <span>{doc.name}</span>
                         </label>
@@ -346,27 +399,34 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Comentario</label>
+                    <label className="text-xs font-semibold uppercase tracking-wide text-slate-600">Motivo de la observación</label>
                     <textarea
-                      rows={4}
+                      rows={3}
                       value={observationComment}
                       onChange={(e) => setObservationComment(e.target.value)}
-                      placeholder="Ejemplo: El archivo del DNI no cumple con la resolución, falta la firma o el documento está borroso."
+                      placeholder="Ej: El DNI está borroso, por favor sube una copia más clara."
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-3 flex-wrap">
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition"
+                      disabled={isSendingObs || selectedObservationDocs.length === 0 || !observationComment.trim()}
+                      className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Send size={16} />
-                      Enviar observación
+                      {isSendingObs ? 'Enviando...' : 'Enviar observación'}
                     </button>
-
+                    <button
+                      type="button"
+                      onClick={() => { setShowObservationForm(false); setObservationMessage('') }}
+                      className="inline-flex items-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-white transition"
+                    >
+                      Cancelar
+                    </button>
                     {observationMessage && (
-                      <p className="text-sm text-amber-800">{observationMessage}</p>
+                      <p className={`text-sm ${observationMessage.startsWith('❌') ? 'text-red-700' : 'text-green-700'}`}>{observationMessage}</p>
                     )}
                   </div>
                 </form>
@@ -379,32 +439,34 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
                     className={`flex items-center justify-between p-4 rounded-lg border ${
                       doc.uploaded
                         ? 'border-green-200 bg-green-50'
-                        : 'border-red-200 bg-red-50'
+                        : 'border-slate-200 bg-slate-50'
                     }`}
                   >
                     <div className="flex-1">
                       <p className="font-medium text-slate-900">{doc.name}</p>
-                      {doc.uploaded && <p className="text-sm text-slate-600">{doc.file}</p>}
+                      {doc.uploaded && <p className="text-xs text-slate-500 mt-0.5">{doc.file}</p>}
                     </div>
-                    <div className="flex items-center gap-2 ml-4">
+                    <div className="flex items-center gap-1 ml-4">
                       {doc.uploaded ? (
                         <>
                           <button 
-                            onClick={() => handleViewOrDownload(doc.url!)}
+                            onClick={() => handleView(doc.url, doc.name)}
+                            title="Vista previa"
                             className="p-2 rounded-lg hover:bg-green-200 transition text-green-700" 
                             aria-label="Ver documento">
                             <Eye size={18} />
                           </button>
                           <button 
-                            onClick={() => handleViewOrDownload(doc.url!, true)}
+                            onClick={() => handleDownload(doc.url, doc.file)}
+                            title="Descargar PDF"
                             className="p-2 rounded-lg hover:bg-green-200 transition text-green-700" 
                             aria-label="Descargar documento">
                             <Download size={18} />
                           </button>
                         </>
                       ) : (
-                        <span className="px-3 py-1 rounded-full bg-red-200 text-red-700 text-xs font-medium">
-                          No Subido
+                        <span className="px-3 py-1 rounded-full bg-slate-200 text-slate-500 text-xs font-medium">
+                          No subido
                         </span>
                       )}
                     </div>
@@ -453,36 +515,60 @@ export default function StudentDetailModal({ visible, student, onClose }: Studen
       </div>
     </div>
 
-    {/* Sub-modal de Previsualización Interna */}
-    {/* Sub-modal de Previsualización Interna */}
-    {previewUrl && (() => {
-      const isPdf = previewUrl.toLowerCase().endsWith('.pdf');
-      const cleanImageUrl = isPdf ? previewUrl.replace(/\.pdf$/i, '.png') : previewUrl;
-
-      return (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/90 p-4 backdrop-blur-md transition-all">
-          <div className="relative w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-            <div className="flex justify-between items-center p-4 border-b border-slate-200 bg-slate-50">
-              <h3 className="font-semibold text-slate-800">Vista Previa de Documento</h3>
+  {/* Modal de preview de documento */}
+  {previewDoc && (() => {
+    const url = previewDoc.url
+    const isPdf = url.toLowerCase().includes('.pdf') || url.includes('/raw/')
+    // PDF.js viewer de Mozilla: carga el PDF via JS sin restricciones de iframe
+    const pdfJsUrl = `https://mozilla.github.io/pdf.js/web/viewer.html?file=${encodeURIComponent(url)}`
+    return (
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div className="relative w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col" style={{ height: '90vh' }}>
+          {/* Header */}
+          <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200 bg-slate-50 flex-shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-slate-800 text-sm">{previewDoc.name}</span>
+              {isPdf && <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-medium">PDF</span>}
+            </div>
+            <div className="flex items-center gap-2">
               <button
-                onClick={() => setPreviewUrl(null)}
-                className="p-2 text-slate-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition"
+                onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}
+                className="flex items-center gap-1 px-3 py-1.5 text-sm bg-slate-700 text-white rounded-lg hover:bg-slate-900 transition"
+              >
+                <Download size={14} /> Abrir en pestaña
+              </button>
+              <button
+                onClick={() => setPreviewDoc(null)}
+                className="p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 transition"
               >
                 <X size={20} />
               </button>
             </div>
-            <div className="p-4 bg-slate-100 flex items-center justify-center overflow-auto min-h-[50vh]">
-              <img
-                src={cleanImageUrl}
-                className="max-w-full max-h-[75vh] object-contain mx-auto rounded-lg shadow-sm"
-                alt="Vista previa"
-                onError={(e) => console.error("Error cargando la vista previa del archivo:", e)}
+          </div>
+          {/* Content */}
+          <div className="flex-1 overflow-hidden bg-slate-200">
+            {isPdf ? (
+              <iframe
+                src={pdfJsUrl}
+                className="w-full h-full border-0"
+                title="Vista previa PDF"
               />
-            </div>
+            ) : (
+              <div className="w-full h-full flex items-center justify-center overflow-auto p-4">
+                <img
+                  src={url}
+                  className="max-w-full max-h-full object-contain rounded-lg shadow"
+                  alt="Vista previa"
+                  onError={() => window.open(url, '_blank')}
+                />
+              </div>
+            )}
           </div>
         </div>
-      );
-    })()}
+      </div>
+    )
+  })()}
+
   </>
   )
 }

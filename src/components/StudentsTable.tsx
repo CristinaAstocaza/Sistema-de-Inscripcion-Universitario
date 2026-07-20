@@ -11,6 +11,7 @@ export type StudentData = {
   carrera: string
   pagoValidado: string
   estadoRegistro: string
+  tieneObservaciones?: boolean
 }
 
 interface StudentsTableProps {
@@ -113,6 +114,7 @@ export default function StudentsTable({ students, onEdit }: StudentsTableProps) 
               <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Carrera</th>
               <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Pago</th>
               <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Estado</th>
+              <th className="px-6 py-3 text-center text-sm font-semibold text-slate-900">Observaciones</th>
               <th className="px-6 py-3 text-center text-sm font-semibold text-slate-900">Acciones</th>
             </tr>
           </thead>
@@ -135,6 +137,27 @@ export default function StudentsTable({ students, onEdit }: StudentsTableProps) 
                     </span>
                   </td>
                   <td className="px-6 py-4 text-center">
+                    {student.estadoRegistro === 'Matriculado' || student.estadoRegistro === 'Completo' ? (
+                      <span className="text-slate-500 font-medium text-sm">Ninguno</span>
+                    ) : student.estadoRegistro === 'Pendiente' ? (
+                      <span className="inline-block px-2 py-1 rounded-full bg-yellow-100 text-yellow-700 text-xs font-bold">
+                        Pendiente
+                      </span>
+                    ) : student.estadoRegistro === 'Observado' ? (
+                      <span className="inline-block px-2 py-1 rounded-full bg-red-100 text-red-700 text-xs font-bold">
+                        Observado
+                      </span>
+                    ) : student.tieneObservaciones ? (
+                      <span className="inline-block px-2 py-1 rounded-full bg-red-100 text-red-700 text-xs font-bold">
+                        Observado
+                      </span>
+                    ) : (
+                      <span className="inline-block px-2 py-1 rounded-full bg-yellow-100 text-yellow-700 text-xs font-bold">
+                        Pendiente
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4 text-center">
                     <button
                       onClick={() => onEdit?.(student)}
                       className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-100 text-blue-700 hover:bg-blue-200 transition font-medium text-sm"
@@ -147,7 +170,7 @@ export default function StudentsTable({ students, onEdit }: StudentsTableProps) 
               ))
             ) : (
               <tr>
-                <td colSpan={7} className="px-6 py-8 text-center text-slate-500">
+                <td colSpan={8} className="px-6 py-8 text-center text-slate-500">
                   No se encontraron alumnos con los filtros seleccionados
                 </td>
               </tr>

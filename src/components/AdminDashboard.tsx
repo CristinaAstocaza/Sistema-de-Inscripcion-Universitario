@@ -40,6 +40,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
         carrera: p.escuela_profesional || 'No definida',
         pagoValidado: p.pago_validado ? 'Sí' : 'No',
         estadoRegistro: p.estado_registro,
+        tieneObservaciones: p.tiene_observaciones,
       }))
       setStudents(mapped)
     } catch (err: unknown) {
@@ -65,6 +66,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
           carrera: p.escuela_profesional || 'No definida',
           pagoValidado: p.pago_validado ? 'Sí' : 'No',
           estadoRegistro: p.estado_registro,
+          tieneObservaciones: p.tiene_observaciones,
         }))
         setStudents(mapped)
       }).catch(console.error)

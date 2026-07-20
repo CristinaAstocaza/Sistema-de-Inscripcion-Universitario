@@ -11,10 +11,11 @@ import VerificationPage from './components/VerificationPage'
 import CarnetPDF from './components/CarnetPDF'
 import MatriculaPaso1 from './components/MatriculaPaso1'
 import FormularioDatosPaso2 from './components/FormularioDatosPaso2'
-import { loginAdmin, registrarPostulante, subirDocumento, saveToken, removeToken, type PostulanteRegistroPayload } from './api'
+import { loginAdmin, registrarPostulante, actualizarPostulante, registrarPago, subirDocumento, saveToken, removeToken, type PostulanteRegistroPayload } from './api'
 import logoUnica from './assets/logo-unica.png'
 
 export type FormData = {
+  id?: number
   nombres: string
   apellidoPaterno: string
   apellidoMaterno: string
@@ -50,6 +51,9 @@ export type FormData = {
   familiarCentro: string
   familiarTelefono: string
   familiarCorreo: string
+  foto?: string
+  documentos?: any[]
+  
   tipoEducacion: string
   estudiosConcluidos: string
   departamentoEstudio: string
@@ -156,7 +160,7 @@ function App() {
   if (window.location.pathname === '/validar-movil') {
     return <ValidacionMovil />
   }
-  const [step, setStep] = useState<'registro' | 'ficha' | 'success'>('registro
+  const [step, setStep] = useState<'registro' | 'ficha' | 'success' | 'verificacion'>('registro')
   const [isAdmin, setIsAdmin] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
   const [loginError, setLoginError] = useState('')
@@ -345,8 +349,34 @@ function App() {
         familiar_telefono: form.familiarTelefono || undefined,
         familiar_correo: form.familiarCorreo || undefined,
       }
-      const created = await registrarPostulante(payload)
-      setRegisteredPostulanteId(created.id)
+      let targetId: number;
+      if (form.id) {
+        // Modo edición
+        const updated = await actualizarPostulante(form.id, payload)
+        targetId = updated.id
+      } else {
+        // Modo creación
+        const created = await registrarPostulante(payload)
+        targetId = created.id
+      }
+      setRegisteredPostulanteId(targetId)
+
+      // Registrar los pagos
+      if (payments && payments.length > 0) {
+        for (const payment of payments) {
+          try {
+            await registrarPago({
+              postulante_id: targetId,
+              tipo: payment.tipo,
+              nro_operacion: payment.operacion,
+              monto: Number(payment.monto),
+              fecha_pago: payment.fecha || new Date().toISOString().split('T')[0]
+            });
+          } catch (err) {
+            console.error('Error registrando pago', err)
+          }
+        }
+      }
 
       // Subir los documentos
       if (files) {
@@ -356,7 +386,7 @@ function App() {
         for (const type of docTypes) {
           if (files[type]) {
             try {
-              await subirDocumento(created.id, type, files[type])
+              await subirDocumento(targetId, type, files[type])
             } catch (err) {
               console.error(`Error subiendo ${type}:`, err)
               toast.error(`Hubo un error subiendo el documento: ${type}`, { id: 'upload-docs' })
@@ -445,6 +475,16 @@ function App() {
                     Proceso 2026-1 Ordinario
                   </div>
                   <button
+                    onClick={() => setStep('verificacion')}
+                    className="group flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-sm font-medium text-emerald-700 transition-all hover:bg-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                    title="Consultar Estado"
+                  >
+                    <svg className="h-5 w-5 transition-transform group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span className="hidden sm:inline-block">Consultar Estado</span>
+                  </button>
+                  <button
                     onClick={() => setShowLoginModal(true)}
                     className="group flex items-center gap-2 rounded-xl bg-transparent px-3 py-2.5 text-sm font-medium text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200"
                     title="Acceso Administrativo"
@@ -500,6 +540,85 @@ function App() {
                 form={form}
                 paymentValidated={paymentValidated}
                 onBack={() => setStep('registro')}
+                onSuccess={(p: any) => {
+                  const mapped = {
+                    id: p.id,
+                    nombres: p.nombres,
+                    apellidoPaterno: p.apellido_paterno,
+                    apellidoMaterno: p.apellido_materno || '',
+                    tipoDocumento: p.tipo_documento,
+                    nroDocumento: p.nro_documento,
+                    fechaNacimiento: p.fecha_nacimiento || '',
+                    sexo: p.sexo || 'No especifica',
+                    procedencia: p.procedencia || 'Perú',
+                    paisNacimiento: p.pais_nacimiento || 'Perú',
+                    departamentoNacimiento: p.departamento_nacimiento || '',
+                    provinciaNacimiento: p.provincia_nacimiento || '',
+                    distritoNacimiento: p.distrito_nacimiento || '',
+                    departamentoDomicilio: p.departamento_domicilio || '',
+                    provinciaDomicilio: p.provincia_domicilio || '',
+                    distritoDomicilio: p.distrito_domicilio || '',
+                    direccion: p.direccion || '',
+                    correo: p.correo || '',
+                    telefono1: p.telefono1 || '',
+                    telefono2: p.telefono2 || '',
+                    trabaja: p.trabaja,
+                    ocupacion: p.ocupacion || '',
+                    condicionLaboral: p.condicion_laboral || '',
+                    institucionEmpresa: p.institucion_empresa || '',
+                    numeroHijos: p.numero_hijos || '0',
+                    tipoEducacion: p.tipo_educacion || 'Público',
+                    estudiosConcluidos: p.estudios_concluidos || 'Sí',
+                    departamentoEstudio: p.departamento_estudio || '',
+                    provinciaEstudio: p.provincia_estudio || '',
+                    institucionEducativa: p.institucion_educativa || '',
+                    periodoInicio: p.periodo_inicio || '',
+                    periodoFin: p.periodo_fin || '',
+                    discapacidad: p.discapacidad || 'Ninguna',
+                    discapacidadDetalle: p.discapacidad_detalle || '',
+                    preparacionUniversitaria: p.preparacion_universitaria || '',
+                    medioDifusion: p.medio_difusion || 'Internet',
+                    areaAcademica: p.area_academica || '',
+                    escuelaProfesional: p.escuela_profesional || 'No definida',
+                    programaAcademico: p.programa_academico || '',
+                    docIdentidad: '',
+                    certificadoEstudios: '',
+                    compromisoEstudios: '',
+                    declaracionAntecedentes: '',
+                    declaracionVeracidad: '',
+                    aceptaTerminos: p.acepta_terminos,
+                    proceso: p.proceso || '2026-1 – PROCESO DE ADMISIÓN 2026-1 ORDINARIO',
+                    modalidad: p.modalidad || 'ADMISIÓN ORDINARIA',
+                    estadoCivil: p.estado_civil || 'Soltero',
+                    educacionExtranjeroEsp: p.educacion_extranjero_esp || '',
+                    medioDifusionEspecifico: p.medio_difusion_especifico || '',
+                    pagoValidado: p.pago_validado || true,
+                    isBiometricVerified: true,
+                    foto: p.foto || '',
+                    documentos: p.documentos || [],
+                    // Familiares
+                    familiarTipo: p.familiares?.[0]?.tipo_familiar || 'Ninguno',
+                    familiarNombre: p.familiares?.[0]?.nombre || '',
+                    familiarRelacion: p.familiares?.[0]?.relacion || '',
+                    familiarOcupacion: p.familiares?.[0]?.ocupacion || '',
+                    familiarCentro: p.familiares?.[0]?.centro_laboral || '',
+                    familiarTelefono: p.familiares?.[0]?.telefono || '',
+                    familiarCorreo: p.familiares?.[0]?.correo || '',
+                  }
+                  
+                  setForm((current) => ({ ...current, ...mapped }))
+                  setIdentidadValidada(true)
+                  setDniEstudiante(p.nro_documento)
+                  
+                  // Cambiar el paso y hacer scroll a los documentos
+                  setStep('ficha')
+                  setTimeout(() => {
+                    const el = document.getElementById('seccion-documentos')
+                    if (el) {
+                      el.scrollIntoView({ behavior: 'smooth' })
+                    }
+                  }, 500)
+                }}
               />
             )}
 

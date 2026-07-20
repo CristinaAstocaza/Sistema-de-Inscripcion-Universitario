@@ -45,8 +45,24 @@ class DocumentoOut(BaseModel):
     tipo_documento: str
     nombre_archivo: str
     ruta_archivo: str
+    estado_documento: str
+    observacion: Optional[str] = None
     created_at: datetime
     model_config = {"from_attributes": True}
+
+
+class ObservacionDocumento(BaseModel):
+    tipo_documento: str
+    observacion: str
+
+class EstadoVerificacionOut(BaseModel):
+    dni: str
+    estado_global: str
+    observaciones: List[ObservacionDocumento]
+
+class ObservacionDocumentosRequest(BaseModel):
+    documentos: List[str]
+    comentario: str
 
 
 # ─── Postulante CREATE (viene del frontend) ───────────────────────────────────
@@ -199,6 +215,7 @@ class PostulanteListItem(BaseModel):
     escuela_profesional: Optional[str] = None
     pago_validado: bool = False
     estado_registro: str
+    tiene_observaciones: bool = False
     created_at: datetime
 
     model_config = {"from_attributes": True}

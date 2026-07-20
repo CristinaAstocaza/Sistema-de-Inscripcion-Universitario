@@ -7,7 +7,7 @@ from app.config import settings
 from app.database import engine, Base
 import app.models  # noqa: F401 - registra todos los modelos en SQLAlchemy
 
-from app.routers import auth, postulantes, pagos, documentos, admin, verificacion, matricula
+from app.routers import auth, postulantes, pagos, documentos, admin, verificacion, matricula, otp
 
 # ─── Crear tablas en BD al iniciar ───────────────────────────────────────────
 # Equivalente a hibernate.hbm2ddl.auto=update
@@ -43,17 +43,7 @@ Para las rutas protegidas, usa el botón **Authorize** con el JWT obtenido del e
 # ─── CORS — Permitir al frontend React conectarse ─────────────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        settings.frontend_url,
-        "http://localhost:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5173",
-        "http://127.0.0.1:5174",
-        "http://192.168.18.234:5173",
-        "http://192.168.18.234:5174",
-        "http://10.70.74.122:5173",
-        "http://10.70.74.122:5174"
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -67,6 +57,7 @@ app.include_router(documentos.router)
 app.include_router(admin.router)
 app.include_router(verificacion.router)
 app.include_router(matricula.router)
+app.include_router(otp.router)
 
 
 # ─── Health check ────────────────────────────────────────────────────────────

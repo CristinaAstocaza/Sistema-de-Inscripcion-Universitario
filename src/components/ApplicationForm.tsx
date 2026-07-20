@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-
+import { Trash2 } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import type { FormData } from '../App'
 import { countries, peruData } from '../data/locations'
@@ -56,6 +56,33 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
 
   // Archivos
   const [files, setFiles] = useState<Record<string, File>>({})
+  const [isDeletingDoc, setIsDeletingDoc] = useState<number | null>(null)
+
+  const handleDeleteExistingDoc = async (docId: number) => {
+    if (!window.confirm('¿Está seguro de eliminar este documento subido?')) return;
+    setIsDeletingDoc(docId);
+    try {
+      // Usar la ruta absoluta al backend o relativa si hay proxy
+      // Asumiendo que el backend está en el puerto 8000
+      const hostname = window.location.hostname
+      const res = await fetch(`http://${hostname}:8000/documentos/${docId}`, {
+        method: 'DELETE'
+      });
+      if (!res.ok && res.status !== 204) {
+        throw new Error('Error al eliminar el documento');
+      }
+      toast.success('Documento eliminado correctamente');
+      // Actualizar el estado del formulario para remover el documento eliminado
+      if (form.documentos) {
+        onChange('documentos', form.documentos.filter((d: any) => d.id !== docId));
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error('Ocurrió un error al intentar eliminar el documento');
+    } finally {
+      setIsDeletingDoc(null);
+    }
+  }
 
   const handleFileChange = (tipo: string, e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -71,6 +98,92 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
       }
       setFiles(prev => ({ ...prev, [tipo]: file }))
     }
+  }
+
+  const renderDocumentField = (tipo: string, label: string, info?: string) => {
+    const existingDoc = form.documentos?.find(d => d.tipo_documento === tipo);
+    const isUploadedAndValid = existingDoc && existingDoc.estado_documento !== 'Observado';
+    
+    // Si el usuario subió un archivo nuevo, mostramos "Archivo nuevo listo para subir"
+    const isNewFileSelected = !!files[tipo];
+
+    return (
+      <label className="block space-y-2 text-sm font-medium text-slate-700">
+        <div className="flex justify-between items-center">
+          <span>{label} {info && <span className="font-normal text-slate-500">{info}</span>}</span>
+          {existingDoc && (
+            <span className={`px-2 py-1 text-xs font-bold rounded-full ${
+              existingDoc.estado_documento === 'Aprobado' ? 'bg-emerald-100 text-emerald-700' :
+              existingDoc.estado_documento === 'Observado' ? 'bg-red-100 text-red-700' :
+              'bg-amber-100 text-amber-700'
+            }`}>
+              {existingDoc.estado_documento}
+            </span>
+          )}
+        </div>
+        
+        {isUploadedAndValid && !isNewFileSelected ? (
+          <div className="text-xs text-slate-500 mt-1 mb-2 bg-slate-50 border border-slate-200 p-3 rounded-lg flex justify-between items-center">
+            <span>Ya has subido este documento previamente.</span>
+            <div className="flex items-center gap-3">
+              <button 
+                type="button" 
+                onClick={() => {
+                   document.getElementById(`file-input-${tipo}`)?.click();
+                }}
+                className="text-sky-600 font-semibold hover:underline"
+              >
+                Reemplazar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteExistingDoc(existingDoc.id)}
+                disabled={isDeletingDoc === existingDoc.id}
+                className="text-red-500 hover:text-red-700 transition disabled:opacity-50"
+                title="Eliminar documento"
+              >
+                {isDeletingDoc === existingDoc.id ? (
+                  <span className="text-[10px]">...</span>
+                ) : (
+                  <Trash2 size={16} />
+                )}
+              </button>
+            </div>
+            <input 
+              id={`file-input-${tipo}`}
+              type="file" 
+              accept=".pdf,.doc,.docx,.jpg,.png" 
+              onChange={(e) => handleFileChange(tipo, e)} 
+              className="hidden" 
+            />
+          </div>
+        ) : (
+          <div className="mt-1">
+            <input 
+              id={`file-input-${tipo}`}
+              type="file" 
+              accept=".pdf,.doc,.docx,.jpg,.png" 
+              onChange={(e) => handleFileChange(tipo, e)} 
+              className={`${fileInputClasses} ${isNewFileSelected ? 'hidden' : ''}`} 
+            />
+            {isNewFileSelected && (
+               <div className="text-sm text-sky-700 mt-1 flex items-center justify-between bg-sky-50 p-3 rounded-lg border border-sky-200">
+                 <span className="font-semibold truncate pr-4">📄 {files[tipo].name}</span>
+                 <button type="button" onClick={() => {
+                    const newFiles = {...files};
+                    delete newFiles[tipo];
+                    setFiles(newFiles);
+                    const el = document.getElementById(`file-input-${tipo}`) as HTMLInputElement;
+                    if(el) el.value = '';
+                 }} className="text-red-500 hover:underline text-xs font-semibold whitespace-nowrap">
+                   Cancelar
+                 </button>
+               </div>
+            )}
+          </div>
+        )}
+      </label>
+    );
   }
 
   useEffect(() => {
@@ -113,7 +226,10 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
     // Validación de archivos obligatorios
     const requiredFiles = ['DNI', 'declaracion_veracidad', 'certificado_estudios', 'declaracion_antecedentes']
     for (const req of requiredFiles) {
-      if (!files[req]) {
+      const existingDoc = form.documentos?.find((d: any) => d.tipo_documento === req);
+      const isUploadedAndValid = existingDoc && existingDoc.estado_documento !== 'Observado';
+
+      if (!isUploadedAndValid && !files[req]) {
         toast.error(`Por favor suba el documento obligatorio: ${req.replace('_', ' ')}`, { position: 'top-center' })
         return
       }
@@ -485,6 +601,7 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
                 placeholder="correo@ejemplo.com"
                 className={inputClasses}
               />
+              <p className="text-xs text-sky-600 font-medium">Ten en cuenta que este correo será utilizado por si se encuentra algún documento observado.</p>
             </label>
             <div className="grid gap-4 grid-cols-2">
               <label className="space-y-2 text-sm font-medium text-slate-700">
@@ -733,11 +850,11 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
           <div className="grid gap-4 grid-cols-2">
             <label className="space-y-2 text-sm font-medium text-slate-700">
               Año Inicio
-              <input type="number" placeholder="Ej. 2018" className={inputClasses} />
+              <input type="number" placeholder="Ej. 2018" className={inputClasses} value={form.periodoInicio || ''} onChange={(e) => onChange('periodoInicio', e.target.value)} />
             </label>
             <label className="space-y-2 text-sm font-medium text-slate-700">
               Año Fin
-              <input type="number" placeholder="Ej. 2023" className={inputClasses} />
+              <input type="number" placeholder="Ej. 2023" className={inputClasses} value={form.periodoFin || ''} onChange={(e) => onChange('periodoFin', e.target.value)} />
             </label>
           </div>
         </div>
@@ -772,29 +889,14 @@ export default function ApplicationForm({ form, edad, onChange, onBack, onSubmit
       </div>
 
       {/* Lista de requisitos anexos */}
-      <div className="rounded-3xl bg-white p-8 shadow-xl shadow-slate-300/30 ring-1 ring-slate-200">
+      <div id="seccion-documentos" className="rounded-3xl bg-white p-8 shadow-xl shadow-slate-300/30 ring-1 ring-slate-200">
         <h2 className="mb-6 text-xl font-semibold text-slate-900">Lista de requisitos anexos</h2>
         <div className="space-y-5">
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            Documento Nacional de Identidad - Actualizado - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('DNI', e)} className={fileInputClasses} />
-          </label>
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            Compromiso de entregar certificado de estudios en caso de ingresar (Solo para 5to año)
-            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('compromiso_estudios', e)} className={fileInputClasses} />
-          </label>
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            Declaración Jurada de veracidad de la documentación - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('declaracion_veracidad', e)} className={fileInputClasses} />
-          </label>
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            Certificado de Estudios o Constancia de logros / 5to año. - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('certificado_estudios', e)} className={fileInputClasses} />
-          </label>
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            Declaración Jurada de no tener antecedentes penales - (obligatorio)*
-            <input type="file" accept=".pdf,.doc,.docx,.jpg,.png" onChange={(e) => handleFileChange('declaracion_antecedentes', e)} className={fileInputClasses} />
-          </label>
+          {renderDocumentField('DNI', 'Documento Nacional de Identidad - Actualizado', '(obligatorio)*')}
+          {renderDocumentField('compromiso_estudios', 'Compromiso de entregar certificado de estudios en caso de ingresar', '(Solo para 5to año)')}
+          {renderDocumentField('declaracion_veracidad', 'Declaración Jurada de veracidad de la documentación', '(obligatorio)*')}
+          {renderDocumentField('certificado_estudios', 'Certificado de Estudios o Constancia de logros / 5to año.', '(obligatorio)*')}
+          {renderDocumentField('declaracion_antecedentes', 'Declaración Jurada de no tener antecedentes penales', '(obligatorio)*')}
         </div>
       </div>
 
